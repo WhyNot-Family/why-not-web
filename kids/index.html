@@ -57,7 +57,7 @@ const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) {
 const LS = { get(k, d) { try { const v = localStorage.getItem("kids." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
              set(k, v) { try { localStorage.setItem("kids." + k, JSON.stringify(v)); } catch {} } };
 
-let lang = LS.get("lang", "ru"), stars = LS.get("stars", 0), group = LS.get("group", null), age = LS.get("age", 4), limit = LS.get("limit", 15);
+let lang = LS.get("lang", "ru"), stars = LS.get("stars", 0), group = ({ small: "g23", big: "g34" })[LS.get("group", null)] || LS.get("group", null), age = LS.get("age", 4), limit = LS.get("limit", 15);
 const startedAt = Date.now();
 const T = {
   ru: { title: "Лео учит", hi: "Привет! Я Лео. Во что поиграем?", count: "Сколько?", colors: "Цвета", shapes: "Фигуры", more: "Где больше?", memory: "Пары",
@@ -65,7 +65,7 @@ const T = {
     findPair: "Найди пары!", oddQ: "Что здесь лишнее?", letterQ: "Что начинается на букву", great: "Молодец!", again: "Ещё раз", menu: "В меню",
     tryAgain: "Попробуй ещё!", rest: "Пора отдохнуть! Глазки устали. Поиграем позже 🙂", lang: "Язык", age: "Возраст", limitL: "Время игры (мин)",
     parentNote: "Без рекламы и покупок. Ничего не отправляется в интернет. После игры — маленькое задание в жизни: сделайте его вместе.",
-    reset: "Сбросить звёзды", sound: "Озвучка", howOld: "Сколько тебе лет?", small: "2–3 года", big: "3–5 лет", find2: "Покажи", match: "Цвет к цвету",
+    reset: "Сбросить звёзды", sound: "Озвучка", howOld: "Сколько тебе лет?", g12: "1–2 года", g23: "2–3 года", g34: "3–4 года", g46: "4–6 лет", sounds: "Кто это?", tapAny: "Нажми на любого!", small: "2–3 года", big: "3–5 лет", find2: "Покажи", match: "Цвет к цвету",
     sameColor: "Найди такой же цвет!", count3: "Раз, два, три", size: "Большой и маленький", findBig: "Где большой?", findSmall: "Где маленький?",
     where: "Где котик?", add: "Сложи", addQ: "Сколько будет вместе?", group: "Группа", tapCount: "Нажимай и считай!" },
   de: { title: "Leo lernt", hi: "Hallo! Ich bin Leo. Was spielen wir?", count: "Wie viele?", colors: "Farben", shapes: "Formen", more: "Wo mehr?", memory: "Paare",
@@ -73,7 +73,7 @@ const T = {
     findPair: "Finde die Paare!", oddQ: "Was passt nicht dazu?", letterQ: "Was beginnt mit", great: "Super!", again: "Nochmal", menu: "Menü",
     tryAgain: "Versuch es nochmal!", rest: "Pause! Die Augen sind müde. Später spielen wir weiter 🙂", lang: "Sprache", age: "Alter", limitL: "Spielzeit (Min.)",
     parentNote: "Keine Werbung, keine Käufe. Nichts wird ins Internet gesendet. Nach dem Spiel gibt es eine kleine Aufgabe im echten Leben — macht sie zusammen.",
-    reset: "Sterne zurücksetzen", sound: "Sprachausgabe", howOld: "Wie alt bist du?", small: "2–3 Jahre", big: "3–5 Jahre", find2: "Zeig mal", match: "Gleiche Farbe",
+    reset: "Sterne zurücksetzen", sound: "Sprachausgabe", howOld: "Wie alt bist du?", g12: "1–2 Jahre", g23: "2–3 Jahre", g34: "3–4 Jahre", g46: "4–6 Jahre", sounds: "Wer ist das?", tapAny: "Tippe auf ein Tier!", small: "2–3 Jahre", big: "3–5 Jahre", find2: "Zeig mal", match: "Gleiche Farbe",
     sameColor: "Finde die gleiche Farbe!", count3: "Eins, zwei, drei", size: "Groß und klein", findBig: "Wo ist das große?", findSmall: "Wo ist das kleine?",
     where: "Wo ist die Katze?", add: "Plus", addQ: "Wie viele sind es zusammen?", group: "Gruppe", tapCount: "Tippe und zähle!" },
 };
@@ -110,6 +110,15 @@ const LIFE = { ru: { count: "Посчитай дома ложки на стол�
 
 const NAMES = { ru: { "🐱": "котика", "🐶": "собачку", "🐟": "рыбку", "🚗": "машинку", "🍎": "яблоко", "🎈": "шарик", "🐻": "мишку", "🐰": "зайку", "⭐": "звёздочку", "🦆": "уточку" },
   de: { "🐱": "die Katze", "🐶": "den Hund", "🐟": "den Fisch", "🚗": "das Auto", "🍎": "den Apfel", "🎈": "den Ballon", "🐻": "den Bären", "🐰": "den Hasen", "⭐": "den Stern", "🦆": "die Ente" } };
+const GROUPS4 = [["g12", "👶"], ["g23", "🧸"], ["g34", "🚲"], ["g46", "🎒"]];
+const GAMES = {
+  g12: [["sounds", "🐮"], ["find2", "👀"]],
+  g23: [["find2", "👀"], ["match", "🎨"], ["shapes", "🔺"], ["count3", "☝️"], ["size", "🐘"], ["where", "🐱"]],
+  g34: [["count", "🔢"], ["colors", "🎨"], ["shapes", "🔺"], ["where", "🐱"], ["more", "⚖️"], ["size", "🐘"], ["memory", "🃏"]],
+  g46: [["count", "🔢"], ["add", "➕"], ["where", "🐱"], ["more", "⚖️"], ["odd", "🤔"], ["memory", "🃏"], ["letters", "🔤"]],
+};
+const ANIMALS = { ru: [["🐮", "Корова", "Му-у-у"], ["🐶", "Собака", "Гав-гав"], ["🐱", "Кошка", "Мяу"], ["🐑", "Овечка", "Бе-е-е"], ["🐷", "Свинка", "Хрю-хрю"], ["🦆", "Уточка", "Кря-кря"], ["🐸", "Лягушка", "Ква-ква"], ["🐔", "Курочка", "Ко-ко-ко"], ["🐴", "Лошадка", "И-го-го"]],
+  de: [["🐮", "Kuh", "Muh"], ["🐶", "Hund", "Wau wau"], ["🐱", "Katze", "Miau"], ["🐑", "Schaf", "Mäh"], ["🐷", "Schwein", "Oink oink"], ["🦆", "Ente", "Quak quak"], ["🐸", "Frosch", "Quak"], ["🐔", "Huhn", "Gack gack"], ["🐴", "Pferd", "Wieher"]] };
 const NUM = { ru: ["", "один", "два", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять", "десять"], de: ["", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn"] };
 /** Position words: [key, ru, de]. 2–3 years: in/on/under; 3–5: all. */
 const POS = [["on", "на столе", "auf dem Tisch"], ["under", "под столом", "unter dem Tisch"], ["in", "в коробке", "in der Kiste"], ["over", "над столом", "über dem Tisch"],
@@ -138,28 +147,36 @@ function leo(text) { const w = el("div", "leo"); w.append(el("img", null)); w.fi
 function menu() {
   const app = $("#app"); app.replaceChildren(header(t("title")));
   if (tooLong()) { app.append(leo(t("rest"))); say(t("rest")); return; }
-  if (!group) {
+  const setGroup = (k) => { group = k; LS.set("group", k); age = { g12: 1, g23: 2, g34: 3, g46: 5 }[k]; LS.set("age", age); };
+  if (!GAMES[group]) {
     app.append(leo(t("howOld"))); say(t("howOld"));
     const g = el("div", "grid");
-    [["small", "🧸"], ["big", "🎒"]].forEach(([k, e]) => { const b = el("button", "game", `<span class="e">${e}</span>${t(k)}`); b.onclick = () => { group = k; LS.set("group", k); age = k === "small" ? 3 : 4; LS.set("age", age); menu(); }; g.append(b); });
+    GROUPS4.forEach(([k, e]) => { const b = el("button", "game", `<span class="e">${e}</span>${t(k)}`); b.onclick = () => { setGroup(k); menu(); }; g.append(b); });
     app.append(g); return;
   }
   app.append(leo(t("hi")));
   const sw = el("div", "row"); sw.style.marginBottom = "10px";
-  [["small", "🧸 " + t("small")], ["big", "🎒 " + t("big")]].forEach(([k, l]) => { const b = el("button", "pill" + (group === k ? " on" : ""), l); b.onclick = () => { group = k; LS.set("group", k); menu(); }; sw.append(b); });
+  GROUPS4.forEach(([k, e]) => { const b = el("button", "pill" + (group === k ? " on" : ""), e + " " + t(k)); b.onclick = () => { setGroup(k); menu(); }; sw.append(b); });
   app.append(sw);
   const g = el("div", "grid");
-  const list = group === "small"
-    ? [["find2", "👀", ""], ["match", "🎨", ""], ["shapes", "🔺", ""], ["count3", "☝️", ""], ["size", "🐘", ""], ["where", "🐱", ""]]
-    : [["count", "🔢", ""], ["add", "➕", "4+"], ["colors", "🎨", ""], ["shapes", "🔺", ""], ["where", "🐱", ""], ["more", "⚖️", ""], ["memory", "🃏", ""], ["odd", "🤔", ""], ["letters", "🔤", "5+"]];
-  list.forEach(([k, e, a]) => { const b = el("button", "game", `<span class="e">${e}</span>${t(k)}${a ? `<small>${a}</small>` : ""}`); b.onclick = () => play(k); g.append(b); });
+  GAMES[group].forEach(([k, e]) => { const b = el("button", "game", `<span class="e">${e}</span>${t(k)}`); b.onclick = () => k === "sounds" ? sounds() : play(k); g.append(b); });
   const p = el("button", "game", `<span class="e">👨‍👩‍👧</span>${t("parents")}`); p.onclick = parents; g.append(p);
   app.append(g);
 }
 
+/** 1–2 years: free play — tap an animal, hear its name and sound. No right or wrong. */
+function sounds() {
+  const app = $("#app"); app.replaceChildren(header(t("sounds"), true));
+  app.append(leo(t("tapAny"))); say(t("tapAny"));
+  const box = el("div", "opts");
+  ANIMALS[lang].forEach(([e, n, snd]) => { const b = el("button", "opt", `<span style="font-size:70px">${e}</span>`);
+    b.onclick = () => { b.classList.add("ok"); say(n + "! " + snd); addStar(); setTimeout(() => b.classList.remove("ok"), 600); }; box.append(b); });
+  app.append(box);
+}
+
 /** One game = 6 rounds; each round builds a question with options. */
 function play(kind) {
-  let round = 0; const total = group === "small" ? 4 : 6; let mistakes = 0;
+  let round = 0; const total = group === "g12" || group === "g23" ? 4 : 6; let mistakes = 0;
   const next = () => {
     if (tooLong()) return menu();
     if (round >= total) return finish(kind, mistakes);
@@ -186,7 +203,7 @@ function play(kind) {
 }
 
 function build(kind) {
-  const hard = group === "big" && age >= 5, tiny = group === "small";
+  const hard = group === "g46", tiny = group === "g12" || group === "g23";
   if (kind === "find2") {
     const pool = Object.keys(NAMES.ru); const [a, b] = shuffle(pool).slice(0, 2);
     return { text: `${t("find2")} ${NAMES[lang][a]}!`, options: shuffle([a, b]).map(x => ({ html: `<span style="font-size:64px">${x}</span>`, ok: x === a })) };
@@ -284,8 +301,7 @@ function parents() {
   const p = el("div", "parent");
   const mk = (label, values, cur, set) => { const r = el("div", "row"); r.append(el("b", null, label + ":")); values.forEach(([v, l]) => { const b = el("button", "pill" + (v === cur ? " on" : ""), l); b.onclick = () => { set(v); parents(); }; r.append(b); }); return r; };
   p.append(mk(t("lang"), [["ru", "Русский"], ["de", "Deutsch"]], lang, v => { lang = v; LS.set("lang", v); }));
-  p.append(mk(t("group"), [["small", t("small")], ["big", t("big")]], group, v => { group = v; LS.set("group", v); }));
-  if (group === "big") p.append(mk(t("age"), [[3, "3"], [4, "4"], [5, "5"]], age, v => { age = v; LS.set("age", v); }));
+  p.append(mk(t("group"), GROUPS4.map(([k]) => [k, t(k)]), group, v => { group = v; LS.set("group", v); }));
   p.append(mk(t("limitL"), [[10, "10"], [15, "15"], [20, "20"], [0, "∞"]], limit, v => { limit = v; LS.set("limit", v); }));
   p.append(mk(t("sound"), [[true, "🔊"], [false, "🔇"]], voiceOn, v => { voiceOn = v; LS.set("voice", v); }));
   p.append(el("div", "muted", t("parentNote")));
