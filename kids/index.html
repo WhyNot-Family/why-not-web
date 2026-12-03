@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Лео учит</title>
+<meta name="theme-color" content="#2E9472">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#FFF8EC;--card:#fff;--ink:#2B2B3A;--muted:#7A7A8C;--g:#2E9472;--g2:#E3F4EC;--y:#FFC93C;--r:#FF6B6B;--b:#4D96FF;--p:#B983FF;--o:#FF9F45;
+  font-family:"Nunito",ui-rounded,system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);user-select:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+.app{max-width:900px;margin:0 auto;padding:12px 16px 24px;min-height:100%;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.top .t{flex:1;font-size:22px;font-weight:800}
+.round{width:52px;height:52px;border-radius:50%;background:var(--card);box-shadow:0 3px 0 #0001;font-size:24px;display:grid;place-items:center}
+.stars{font-weight:800;font-size:20px;background:var(--card);border-radius:999px;padding:8px 14px;box-shadow:0 3px 0 #0001}
+.leo{display:flex;align-items:center;gap:12px;margin:6px 0 14px}
+.leo img{width:72px;height:72px;border-radius:20px}
+.bubble{background:var(--card);border-radius:20px;padding:12px 16px;font-size:20px;font-weight:700;box-shadow:0 3px 0 #0001;position:relative;flex:1}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
+.game{background:var(--card);border-radius:24px;padding:18px 10px;text-align:center;box-shadow:0 5px 0 #0002;font-size:19px;font-weight:800}
+.game .e{font-size:56px;display:block;margin-bottom:6px}
+.game small{display:block;color:var(--muted);font-weight:700;font-size:14px;margin-top:4px}
+.stage{flex:1;display:flex;flex-direction:column;align-items:center;gap:16px}
+.show{background:var(--card);border-radius:28px;padding:18px;min-height:150px;width:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;font-size:52px;box-shadow:0 5px 0 #0001}
+.opts{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;width:100%}
+.opt{min-width:96px;min-height:96px;border-radius:26px;background:var(--card);font-size:44px;font-weight:900;box-shadow:0 6px 0 #0002;padding:8px 14px;transition:transform .1s}
+.opt:active{transform:translateY(4px);box-shadow:0 2px 0 #0002}
+.opt.ok{background:#C8F7DC}.opt.no{background:#FFD6D6;animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.dot{width:86px;height:86px;border-radius:50%}
+.card{width:88px;height:88px;border-radius:20px;background:var(--g);font-size:46px;display:grid;place-items:center;box-shadow:0 5px 0 #0002;color:transparent}
+.card.open{background:var(--card);color:inherit}.card.gone{visibility:hidden}
+.prog{width:100%;height:12px;background:#0001;border-radius:99px;overflow:hidden}.prog i{display:block;height:100%;background:var(--y);border-radius:99px;transition:width .3s}
+.done{text-align:center;font-size:24px;font-weight:800}.done .big{font-size:80px}
+.task{background:var(--g2);border-radius:20px;padding:14px 18px;font-size:18px;font-weight:700;max-width:560px}
+.pill{background:var(--card);border-radius:999px;padding:12px 20px;font-weight:800;box-shadow:0 4px 0 #0002;font-size:18px}
+.pill.on{background:var(--g);color:#fff}
+.parent{background:var(--card);border-radius:20px;padding:16px;display:grid;gap:12px;font-size:17px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.muted{color:var(--muted);font-size:14px}
+svg.shape{width:96px;height:96px}
+@media (max-width:520px){.show{font-size:40px}.opt{min-width:80px;min-height:80px;font-size:36px}.dot{width:72px;height:72px}.card{width:70px;height:70px;font-size:36px}}
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<script>
+/* Лео учит — развивающие игры 3–6 лет. Без рекламы, без входа, ничего не отправляется: прогресс хранится только в этом браузере. */
+const $ = (s) => document.querySelector(s);
+const el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h != null) e.innerHTML = h; return e; };
+const rnd = (n) => Math.floor(Math.random() * n), pick = (a) => a[rnd(a.length)];
+const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const LS = { get(k, d) { try { const v = localStorage.getItem("kids." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+             set(k, v) { try { localStorage.setItem("kids." + k, JSON.stringify(v)); } catch {} } };
+
+let lang = LS.get("lang", "ru"), stars = LS.get("stars", 0), age = LS.get("age", 4), limit = LS.get("limit", 15);
+const startedAt = Date.now();
+const T = {
+  ru: { title: "Лео учит", hi: "Привет! Я Лео. Во что поиграем?", count: "Сколько?", colors: "Цвета", shapes: "Фигуры", more: "Где больше?", memory: "Пары",
+    odd: "Что лишнее?", letters: "Буквы", parents: "Для родителей", howMany: "Сколько здесь", find: "Найди", where: "Где", isMore: "Где больше?",
+    findPair: "Найди пары!", oddQ: "Что здесь лишнее?", letterQ: "Что начинается на букву", great: "Молодец!", again: "Ещё раз", menu: "В меню",
+    tryAgain: "Попробуй ещё!", rest: "Пора отдохнуть! Глазки устали. Поиграем позже 🙂", lang: "Язык", age: "Возраст", limitL: "Время игры (мин)",
+    parentNote: "Без рекламы и покупок. Ничего не отправляется в интернет. После игры — маленькое задание в жизни: сделайте его вместе.",
+    reset: "Сбросить звёзды", sound: "Озвучка" },
+  de: { title: "Leo lernt", hi: "Hallo! Ich bin Leo. Was spielen wir?", count: "Wie viele?", colors: "Farben", shapes: "Formen", more: "Wo mehr?", memory: "Paare",
+    odd: "Was passt nicht?", letters: "Buchstaben", parents: "Für Eltern", howMany: "Wie viele sind hier", find: "Finde", where: "Wo ist", isMore: "Wo sind mehr?",
+    findPair: "Finde die Paare!", oddQ: "Was passt nicht dazu?", letterQ: "Was beginnt mit", great: "Super!", again: "Nochmal", menu: "Menü",
+    tryAgain: "Versuch es nochmal!", rest: "Pause! Die Augen sind müde. Später spielen wir weiter 🙂", lang: "Sprache", age: "Alter", limitL: "Spielzeit (Min.)",
+    parentNote: "Keine Werbung, keine Käufe. Nichts wird ins Internet gesendet. Nach dem Spiel gibt es eine kleine Aufgabe im echten Leben — macht sie zusammen.",
+    reset: "Sterne zurücksetzen", sound: "Sprachausgabe" },
+};
+const t = (k) => T[lang][k];
+let voiceOn = LS.get("voice", true);
+function say(text) {
+  if (!voiceOn || !("speechSynthesis" in window)) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = lang === "ru" ? "ru-RU" : "de-DE"; u.rate = 0.9; u.pitch = 1.15; speechSynthesis.speak(u); } catch {}
+}
+function addStar(n = 1) { stars += n; LS.set("stars", stars); const s = $("#stars"); if (s) s.textContent = "⭐ " + stars; }
+function tooLong() { return limit > 0 && Date.now() - startedAt > limit * 60000; }
+
+// ---- data ----
+const COLORS = { ru: [["красный", "#FF4D4D"], ["синий", "#3D7BFF"], ["жёлтый", "#FFD23F"], ["зелёный", "#2EBD6B"], ["оранжевый", "#FF9F1C"], ["фиолетовый", "#9B5DE5"], ["розовый", "#FF7EB6"], ["коричневый", "#8B5A2B"]],
+  de: [["rot", "#FF4D4D"], ["blau", "#3D7BFF"], ["gelb", "#FFD23F"], ["grün", "#2EBD6B"], ["orange", "#FF9F1C"], ["lila", "#9B5DE5"], ["rosa", "#FF7EB6"], ["braun", "#8B5A2B"]] };
+const SHAPES = { ru: [["круг", "circle"], ["квадрат", "square"], ["треугольник", "triangle"], ["звезду", "star"], ["сердце", "heart"], ["прямоугольник", "rect"]],
+  de: [["den Kreis", "circle"], ["das Quadrat", "square"], ["das Dreieck", "triangle"], ["den Stern", "star"], ["das Herz", "heart"], ["das Rechteck", "rect"]] };
+const SVG = { circle: '<circle cx="50" cy="50" r="40"/>', square: '<rect x="12" y="12" width="76" height="76" rx="6"/>', triangle: '<polygon points="50,8 92,88 8,88"/>',
+  star: '<polygon points="50,6 61,38 95,38 67,58 78,92 50,72 22,92 33,58 5,38 39,38"/>', heart: '<path d="M50 88 C10 60 5 30 25 18 C38 10 50 22 50 30 C50 22 62 10 75 18 C95 30 90 60 50 88Z"/>',
+  rect: '<rect x="6" y="28" width="88" height="44" rx="6"/>' };
+const THINGS = ["🍎", "🍌", "🍓", "🐟", "🐞", "🚗", "⭐", "🎈", "🐣", "🌸", "⚽", "🍪"];
+const GROUPS = [["🍎", "🍌", "🍐", "🍇", "🍓", "🍒"], ["🐶", "🐱", "🐰", "🐻", "🦊", "🐮"], ["🚗", "🚌", "🚲", "🚂", "✈️", "🚜"], ["👕", "👖", "🧦", "👟", "🧢", "🧤"], ["🥕", "🥦", "🌽", "🥒", "🍅", "🥔"]];
+const LETTERS = { ru: [["А", "🍉", "арбуз"], ["Б", "🍌", "банан"], ["В", "🐺", "волк"], ["Г", "🍄", "гриб"], ["Д", "🏠", "дом"], ["Ж", "🐞", "жук"], ["З", "🐰", "заяц"], ["К", "🐱", "кот"],
+    ["Л", "🦁", "лев"], ["М", "⚽", "мяч"], ["Р", "🐟", "рыба"], ["С", "🐘", "слон"], ["Т", "🍅", "томат"], ["У", "🦆", "утка"], ["Я", "🍎", "яблоко"], ["Ё", "🎄", "ёлка"]],
+  de: [["A", "🍎", "Apfel"], ["B", "🍌", "Banane"], ["E", "🐘", "Elefant"], ["F", "🐟", "Fisch"], ["H", "🏠", "Haus"], ["K", "🐱", "Katze"], ["L", "🦁", "Löwe"], ["M", "🐭", "Maus"],
+    ["S", "☀️", "Sonne"], ["T", "🍅", "Tomate"], ["U", "☂️", "Uhr"], ["Z", "🦓", "Zebra"], ["B", "⚽", "Ball"], ["E", "🦆", "Ente"], ["W", "🐺", "Wolf"], ["R", "🚀", "Rakete"]] };
+LETTERS.de.find(x => x[0] === "U")[1] = "⌚";
+const LIFE = { ru: { count: "Посчитай дома ложки на столе. Сколько их?", colors: "Найди дома 3 вещи красного цвета.", shapes: "Найди дома что-то круглое и что-то квадратное.",
+    more: "Разложи конфеты на две кучки. Где больше?", memory: "Покажи маме или папе, какие пары ты нашёл.", odd: "Сложи игрушки: машинки отдельно, животные отдельно.", letters: "Назови 3 вещи дома на эту букву." },
+  de: { count: "Zähle die Löffel auf dem Tisch. Wie viele sind es?", colors: "Finde zu Hause 3 rote Dinge.", shapes: "Finde etwas Rundes und etwas Eckiges.",
+    more: "Teile Süßigkeiten in zwei Haufen. Wo sind mehr?", memory: "Zeig Mama oder Papa, welche Paare du gefunden hast.", odd: "Sortiere Spielzeug: Autos hierhin, Tiere dorthin.", letters: "Nenne 3 Dinge zu Hause mit diesem Buchstaben." } };
+
+// ---- screens ----
+function header(title, back) {
+  const h = el("div", "top");
+  if (back) { const b = el("button", "round", "🏠"); b.onclick = menu; b.setAttribute("aria-label", t("menu")); h.append(b); }
+  h.append(el("div", "t", title));
+  const s = el("div", "stars", "⭐ " + stars); s.id = "stars"; h.append(s);
+  return h;
+}
+function leo(text) { const w = el("div", "leo"); w.append(el("img", null)); w.firstChild.src = "../icon.svg"; w.firstChild.alt = "Лео"; w.append(el("div", "bubble", text)); return w; }
+
+function menu() {
+  const app = $("#app"); app.replaceChildren(header(t("title")));
+  if (tooLong()) { app.append(leo(t("rest"))); say(t("rest")); return; }
+  app.append(leo(t("hi")));
+  const g = el("div", "grid");
+  [["count", "🔢", "3+"], ["colors", "🎨", "3+"], ["shapes", "🔺", "3+"], ["more", "⚖️", "4+"], ["memory", "🃏", "4+"], ["odd", "🤔", "4+"], ["letters", "🔤", "5+"]].forEach(([k, e, a]) => {
+    const b = el("button", "game", `<span class="e">${e}</span>${t(k)}<small>${a}</small>`); b.onclick = () => play(k); g.append(b);
+  });
+  const p = el("button", "game", `<span class="e">👨‍👩‍👧</span>${t("parents")}`); p.onclick = parents; g.append(p);
+  app.append(g);
+}
+
+/** One game = 6 rounds; each round builds a question with options. */
+function play(kind) {
+  let round = 0; const total = 6; let mistakes = 0;
+  const next = () => {
+    if (tooLong()) return menu();
+    if (round >= total) return finish(kind, mistakes);
+    round++;
+    const app = $("#app"); app.replaceChildren(header(t(kind), true));
+    const prog = el("div", "prog", `<i style="width:${(round - 1) / total * 100}%"></i>`); app.append(prog);
+    const st = el("div", "stage"); app.append(st);
+    const q = build(kind);
+    st.append(leo(q.text)); say(q.say || q.text);
+    if (q.show) st.append(q.show);
+    if (q.custom) { st.append(q.custom(() => { addStar(); setTimeout(next, 700); })); return; }
+    const opts = el("div", "opts");
+    q.options.forEach(o => {
+      const b = el("button", "opt" + (o.cls ? " " + o.cls : ""), o.html); if (o.style) b.style.cssText = o.style;
+      b.onclick = () => {
+        if (o.ok) { b.classList.add("ok"); addStar(); say(t("great")); setTimeout(next, 800); }
+        else { b.classList.add("no"); mistakes++; say(t("tryAgain")); setTimeout(() => b.classList.remove("no"), 400); }
+      };
+      opts.append(b);
+    });
+    st.append(opts);
+  };
+  next();
+}
+
+function build(kind) {
+  const hard = age >= 5;
+  if (kind === "count") {
+    const n = 1 + rnd(hard ? 10 : 5), thing = pick(THINGS);
+    const show = el("div", "show", Array(n).fill(thing).join(" "));
+    const set = new Set([n]); while (set.size < 3) set.add(1 + rnd(hard ? 10 : 6));
+    return { text: t("howMany") + "?", show, options: shuffle([...set]).map(v => ({ html: v, ok: v === n })) };
+  }
+  if (kind === "colors") {
+    const cs = shuffle(COLORS[lang]).slice(0, hard ? 4 : 3), right = pick(cs);
+    return { text: t("find") + " " + right[0] + "!", options: cs.map(c => ({ html: "", cls: "dot", style: `background:${c[1]}`, ok: c === right })) };
+  }
+  if (kind === "shapes") {
+    const ss = shuffle(SHAPES[lang]).slice(0, hard ? 4 : 3), right = pick(ss), col = pick(["#FF6B6B", "#4D96FF", "#2EBD6B", "#FF9F1C", "#9B5DE5"]);
+    return { text: t("find") + " " + right[0] + "!", options: ss.map(s => ({ html: `<svg class="shape" viewBox="0 0 100 100" fill="${col}">${SVG[s[1]]}</svg>`, ok: s === right })) };
+  }
+  if (kind === "more") {
+    let a = 1 + rnd(hard ? 9 : 5), b = 1 + rnd(hard ? 9 : 5); while (a === b) b = 1 + rnd(hard ? 9 : 5);
+    const th = pick(THINGS);
+    return { text: t("isMore"), options: [a, b].map(v => ({ html: `<div style="font-size:30px;max-width:180px;line-height:1.3">${Array(v).fill(th).join("")}</div>`, ok: v === Math.max(a, b) })) };
+  }
+  if (kind === "odd") {
+    const [g1, g2] = shuffle(GROUPS).slice(0, 2); const same = shuffle(g1).slice(0, 3), odd = pick(g2);
+    return { text: t("oddQ"), options: shuffle([...same.map(x => ({ html: x, ok: false })), { html: odd, ok: true }]) };
+  }
+  if (kind === "letters") {
+    const L = shuffle(LETTERS[lang]); const right = L[0]; const wrong = L.filter(x => x[0] !== right[0]).slice(0, 2);
+    return { text: `${t("letterQ")} «${right[0]}»?`, say: `${t("letterQ")} ${right[0]}?`, show: el("div", "show", `<span style="font-size:110px;font-weight:900;color:var(--g)">${right[0]}</span>`),
+      options: shuffle([right, ...wrong]).map(x => ({ html: x[1], ok: x === right })) };
+  }
+  // memory
+  const pairs = hard ? 6 : 4; const faces = shuffle(THINGS).slice(0, pairs);
+  return { text: t("findPair"), custom: (win) => {
+    const box = el("div", "opts"); let open = [], left = pairs, lock = false;
+    shuffle([...faces, ...faces]).forEach(f => {
+      const c = el("button", "card", f);
+      c.onclick = () => {
+        if (lock || c.classList.contains("open")) return;
+        c.classList.add("open"); open.push(c);
+        if (open.length === 2) {
+          lock = true;
+          if (open[0].textContent === open[1].textContent) { setTimeout(() => { open.forEach(x => x.classList.add("gone")); open = []; lock = false; if (--left === 0) win(); }, 450); say(t("great")); }
+          else setTimeout(() => { open.forEach(x => x.classList.remove("open")); open = []; lock = false; }, 900);
+        }
+      };
+      box.append(c);
+    });
+    return box;
+  } };
+}
+
+function finish(kind, mistakes) {
+  const app = $("#app"); app.replaceChildren(header(t(kind), true));
+  const d = el("div", "stage");
+  d.append(el("div", "done", `<div class="big">${mistakes === 0 ? "🏆" : "🎉"}</div>${t("great")}`));
+  d.append(el("div", "task", "🏡 " + LIFE[lang][kind]));
+  const r = el("div", "row"); const a = el("button", "pill on", t("again")); a.onclick = () => play(kind); const m = el("button", "pill", t("menu")); m.onclick = menu; r.append(a, m);
+  d.append(r); app.append(d); say(t("great") + " " + LIFE[lang][kind]);
+}
+
+function parents() {
+  const app = $("#app"); app.replaceChildren(header(t("parents"), true));
+  const p = el("div", "parent");
+  const mk = (label, values, cur, set) => { const r = el("div", "row"); r.append(el("b", null, label + ":")); values.forEach(([v, l]) => { const b = el("button", "pill" + (v === cur ? " on" : ""), l); b.onclick = () => { set(v); parents(); }; r.append(b); }); return r; };
+  p.append(mk(t("lang"), [["ru", "Русский"], ["de", "Deutsch"]], lang, v => { lang = v; LS.set("lang", v); }));
+  p.append(mk(t("age"), [[3, "3"], [4, "4"], [5, "5"], [6, "6"]], age, v => { age = v; LS.set("age", v); }));
+  p.append(mk(t("limitL"), [[10, "10"], [15, "15"], [20, "20"], [0, "∞"]], limit, v => { limit = v; LS.set("limit", v); }));
+  p.append(mk(t("sound"), [[true, "🔊"], [false, "🔇"]], voiceOn, v => { voiceOn = v; LS.set("voice", v); }));
+  p.append(el("div", "muted", t("parentNote")));
+  const rs = el("button", "pill", t("reset")); rs.onclick = () => { stars = 0; LS.set("stars", 0); parents(); }; p.append(rs);
+  app.append(p);
+}
+document.documentElement.lang = lang;
+menu();
+</script>
+</body>
+</html>
