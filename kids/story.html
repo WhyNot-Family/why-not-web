@@ -36,6 +36,10 @@ input.name{font:inherit;font-size:20px;padding:10px 14px;border-radius:14px;bord
 .map{position:fixed;inset:12vh 6vw auto;background:#FFF3D6;border:6px solid #E2B867;border-radius:26px;padding:16px;z-index:7;display:flex;justify-content:space-around;align-items:center;font-size:clamp(40px,7vh,70px);box-shadow:0 10px 0 #0002;animation:pop .3s}
 .map i{font-style:normal;font-size:.5em;color:#B58A3A}
 .note{font-size:13px;color:#7A7A8C}
+.sw{font-size:20px;display:inline-grid;place-items:center}
+.photo{position:fixed;inset:0;z-index:9;background:#FFF8ECf2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}
+.photo canvas{width:min(86vw,46vh*0.77);height:auto;border-radius:24px;box-shadow:0 6px 20px #0003;touch-action:none;background:#ddd}
+.phint{font-weight:800;text-align:center;max-width:440px;font-size:clamp(16px,2.4vh,22px)}
 </style>
 </head>
 <body>
@@ -44,6 +48,7 @@ input.name{font:inherit;font-size:20px;padding:10px 14px;border-radius:14px;bord
 <div class="talk" id="talk"><div class="who" id="who"></div><div class="txt" id="txt"></div></div>
 <div id="ui"></div>
 <script src="lib/three.min.js"></script>
+<script src="voice.js"></script>
 <script>
 /* «Звёзды для Лео» — 3D-история. Свои персонажи и сюжет. Ничего не отправляется в интернет; фото для героя не сохраняется — из него берутся только два цвета. */
 const $ = (s) => document.querySelector(s);
@@ -59,10 +64,7 @@ showStars();
 // ---------- voice: Android TextToSpeech bridge in the app, Web Speech in the browser ----------
 function speak(text, pitch = 1.1) {
   if (!voiceOn) return;
-  const clean = text.replace(/<[^>]+>/g, "").replace(/[\u{1F300}-\u{1FAFF}☀-➿]/gu, "");
-  try { if (window.AndroidTTS) { AndroidTTS.speak(clean, lang, pitch); return; } } catch {}
-  if (!("speechSynthesis" in window)) return;
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(clean); u.lang = lang === "ru" ? "ru-RU" : "de-DE"; u.rate = 0.92; u.pitch = pitch; speechSynthesis.speak(u); } catch {}
+  Voice.say(text, lang, pitch); // voice.js: «Голос мамы», если фраза записана, иначе выбранный голос
 }
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
@@ -70,24 +72,25 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const SKIN = ["#FCE0C8", "#F1C3A0", "#D9A27A", "#A86F4C", "#6E4630"];
 const HAIR = ["#2B1D14", "#5A3825", "#9C6B3C", "#E2B45F", "#C0502E", "#1E1E1E"];
 const SHIRT = ["#FF6B6B", "#4D96FF", "#2EBD6B", "#FFC93C", "#B983FF", "#FF7EB6"];
-const STYLES = [["short", "✂️"], ["long", "💁"], ["tails", "🎀"], ["curly", "🌀"]];
+const STYLES = [["short", "✂️"], ["spiky", "🦔"], ["bob", "👧"], ["long", "💁"], ["tails", "🎀"], ["bun", "🍩"], ["curly", "🌀"]];
+const EYES = ["#7A4A26", "#2B1D14", "#3F7FD9", "#3E9A5B", "#7D8A96"];
 const FRIENDS = { fox: { e: "🦊", ru: "Рыжик", de: "Fuchsi", pitch: 1.45 }, monkey: { e: "🐵", ru: "Чика", de: "Kiki", pitch: 1.6 }, puppy: { e: "🐶", ru: "Бублик", de: "Bello", pitch: 1.3 }, dragon: { e: "🐲", ru: "Искорка", de: "Funki", pitch: 1.5 } };
-let hero = LS.get("story", null) || { skin: 1, hair: 1, style: "short", shirt: 1, name: "", friend: "" };
+let hero = LS.get("story", null) || { skin: 1, hair: 1, style: "short", shirt: 1, eyes: 0, glasses: false, freckles: false, skinC: "", hairC: "", name: "", friend: "" };
 const saveHero = () => LS.set("story", hero);
 const fname = () => FRIENDS[hero.friend][lang];
 
 const TX = {
   ru: { title: "Звёзды для Лео", play: "▶ Играть", myHero: "🧒 Мой герой", myFriend: "Мой друг", heroQ: "Это ты! Сделаем героя похожим на тебя.", skin: "Кожа", hair: "Волосы", style: "Причёска", shirt: "Футболка",
-    photo: "📷 По фото", photoNote: "Фото не сохраняется: беру только цвет кожи и волос.", nameL: "Имя (для родителей, необязательно)", done: "Готово ✓", friendQ: "Выбери себе друга!", pickF: "Дружим! ✓",
+    photo: "📷 Сделать по фото", photoNote: "Фото не сохраняется и никуда не отправляется: беру только цвета и причёску. Потом можно поправить вручную.", eyes: "Глаза", glasses: "Очки", freckles: "Веснушки", fit: "Подвинь фото пальцем и увеличь: лицо — в овал, волосы — над ним", looks: "Ух ты! Похоже на тебя!", nameL: "Имя (для родителей, необязательно)", done: "Готово ✓", friendQ: "Выбери себе друга!", pickF: "Дружим! ✓",
     hello: (f) => `Привет! Я ${f}!`, menu: "В меню", again: "Ещё раз" },
   de: { title: "Sterne für Leo", play: "▶ Spielen", myHero: "🧒 Mein Held", myFriend: "Mein Freund", heroQ: "Das bist du! Machen wir den Helden so wie dich.", skin: "Haut", hair: "Haare", style: "Frisur", shirt: "T-Shirt",
-    photo: "📷 Mit Foto", photoNote: "Das Foto wird nicht gespeichert: nur Haut- und Haarfarbe werden übernommen.", nameL: "Name (für Eltern, optional)", done: "Fertig ✓", friendQ: "Such dir einen Freund aus!", pickF: "Freunde! ✓",
+    photo: "📷 Mit Foto machen", photoNote: "Das Foto wird nicht gespeichert und nirgends gesendet: nur Farben und Frisur werden übernommen. Danach kann man alles anpassen.", eyes: "Augen", glasses: "Brille", freckles: "Sommersprossen", fit: "Foto mit dem Finger verschieben und vergrößern: Gesicht ins Oval, Haare darüber", looks: "Wow! Sieht aus wie du!", nameL: "Name (für Eltern, optional)", done: "Fertig ✓", friendQ: "Such dir einen Freund aus!", pickF: "Freunde! ✓",
     hello: (f) => `Hallo! Ich bin ${f}!`, menu: "Menü", again: "Nochmal" } }[lang];
 
 // ---------- 3D world ----------
 const T3 = THREE;
 const renderer = new T3.WebGLRenderer({ canvas: $("#c"), antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T3.PCFSoftShadowMap;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.toneMapping = T3.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12; renderer.shadowMap.enabled = true; renderer.shadowMap.type = T3.PCFSoftShadowMap;
 const scene = new T3.Scene();
 { const cv = document.createElement("canvas"); cv.width = 2; cv.height = 256; const g = cv.getContext("2d"); const gr = g.createLinearGradient(0, 0, 0, 256);
   gr.addColorStop(0, "#6EC6FF"); gr.addColorStop(0.6, "#BDE6FF"); gr.addColorStop(1, "#FFF2D9"); g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
@@ -96,7 +99,9 @@ scene.fog = new T3.Fog("#CDEBFF", 30, 75);
 const camera = new T3.PerspectiveCamera(50, 1, 0.1, 200);
 scene.add(new T3.HemisphereLight("#ffffff", "#7BBF6A", 1.4));
 const sun = new T3.DirectionalLight("#fff6e0", 2.2); sun.position.set(8, 16, 10); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
-Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16 }); scene.add(sun, sun.target);
+Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16 }); sun.shadow.radius = 4; scene.add(sun, sun.target);
+// rim light from behind: the soft bright edge that makes characters "pop" like in animated films
+const rim = new T3.DirectionalLight("#CFE6FF", 1.3); rim.position.set(-6, 7, -10); scene.add(rim);
 const M = (c, o = {}) => new T3.MeshStandardMaterial({ color: c, roughness: 0.75, ...o });
 const mesh = (g, m, x = 0, y = 0, z = 0, cast = true) => { const o = new T3.Mesh(g, m); o.position.set(x, y, z); o.castShadow = cast; o.receiveShadow = true; return o; };
 const G = { sph: (r, w = 20) => new T3.SphereGeometry(r, w, Math.round(w * 0.75)), box: (a, b, c) => new T3.BoxGeometry(a, b, c), cyl: (a, b, h, s = 16) => new T3.CylinderGeometry(a, b, h, s), cone: (r, h, s = 16) => new T3.ConeGeometry(r, h, s), cap: (r, l) => new T3.CapsuleGeometry(r, l, 6, 14) };
@@ -112,22 +117,61 @@ for (let i = 0; i < 46; i++) { const x = -12 + i * 2.2 + Math.random(); tree(x, 
 for (let i = 0; i < 120; i++) flower(-12 + Math.random() * 100, (Math.random() < 0.5 ? -1 : 1) * (1.8 + Math.random() * 6));
 for (let i = 0; i < 6; i++) { const cl = new T3.Group(); [0, 0.9, 1.8].forEach((dx, k) => cl.add(mesh(G.sph(1 + (k === 1) * 0.4, 12), M("#fff", { roughness: 1 }), dx, 0, 0, false))); cl.position.set(-5 + i * 16, 11 + Math.random() * 3, -22); scene.add(cl); }
 
-// ---------- characters ----------
+// ---------- characters (soft cartoon look: big head, big glossy eyes, round shapes) ----------
+const V3 = (x, y, z) => new T3.Vector3(x, y, z);
+const skinCol = () => hero.skinC || SKIN[hero.skin] || SKIN[1];
+const hairCol = () => hero.hairC || HAIR[hero.hair] || HAIR[1];
+/** A glossy cartoon eye sitting on a head sphere of radius r. Returns the eye group (scale.y is used for blinking). */
+function cartoonEye(head, r, x, y, iris, s = 1) {
+  const n = V3(x, y, Math.sqrt(Math.max(0.01, r * r - x * x - y * y))).normalize();
+  const g = new T3.Group(); g.position.copy(n.clone().multiplyScalar(r - 0.035 * s)); g.quaternion.setFromUnitVectors(V3(0, 0, 1), n);
+  const sc = mesh(G.sph(0.13 * s, 18), M("#ffffff", { roughness: 0.25 }), 0, 0, 0, false); sc.scale.set(0.9, 1.1, 0.55); g.add(sc);
+  const ir = mesh(G.sph(0.088 * s, 16), M(iris, { roughness: 0.3 }), 0, -0.005 * s, 0.05 * s, false); ir.scale.set(1, 1.1, 0.4); g.add(ir);
+  const pu = mesh(G.sph(0.048 * s, 12), M("#141418", { roughness: 0.2 }), 0, -0.005 * s, 0.075 * s, false); pu.scale.set(1, 1.1, 0.35); g.add(pu);
+  const hl = (hx, hy, hr) => g.add(mesh(G.sph(hr * s, 8), new T3.MeshBasicMaterial({ color: "#ffffff" }), hx * s, hy * s, 0.095 * s, false));
+  hl(0.032, 0.042, 0.026); hl(-0.03, -0.03, 0.012);
+  head.add(g); return g;
+}
+/** Small part placed on the surface of a head sphere (eyebrows, freckles…). */
+function onHead(head, r, x, y, obj, lift = 0) { const n = V3(x, y, Math.sqrt(Math.max(0.01, r * r - x * x - y * y))).normalize(); obj.position.copy(n.multiplyScalar(r + lift)); obj.quaternion.setFromUnitVectors(V3(0, 0, 1), n); head.add(obj); return obj; }
+
 function makeKid() {
-  const g = new T3.Group(), sk = M(SKIN[hero.skin]), hr = M(HAIR[hero.hair]), sh = M(SHIRT[hero.shirt]), pants = M("#3D4E7A");
-  [-0.17, 0.17].forEach(x => { g.add(mesh(G.cap(0.13, 0.35), pants, x, 0.32, 0)); g.add(mesh(G.sph(0.15, 10), M("#fff"), x, 0.08, 0.05)); });
-  g.add(mesh(G.cap(0.34, 0.35), sh, 0, 0.95, 0));
-  const armL = mesh(G.cap(0.1, 0.4), sh, -0.45, 1.0, 0), armR = mesh(G.cap(0.1, 0.4), sh, 0.45, 1.0, 0); armL.rotation.z = -0.25; armR.rotation.z = 0.25; g.add(armL, armR);
-  [-0.52, 0.52].forEach(x => g.add(mesh(G.sph(0.11, 10), sk, x, 0.72, 0)));
-  const head = new T3.Group(); head.position.y = 1.72; g.add(head);
-  head.add(mesh(G.sph(0.5), sk));
-  [-0.17, 0.17].forEach(x => { head.add(mesh(G.sph(0.09, 10), M("#fff"), x, 0.05, 0.43)); head.add(mesh(G.sph(0.055, 10), M("#2B2B3A"), x, 0.05, 0.5)); head.add(mesh(G.sph(0.07, 8), M("#FF9AA2"), x * 1.7, -0.12, 0.38)); });
-  const smile = mesh(new T3.TorusGeometry(0.12, 0.025, 6, 16, Math.PI), M("#B3404A"), 0, -0.13, 0.46); smile.rotation.z = Math.PI; head.add(smile);
-  const cap = mesh(new T3.SphereGeometry(0.53, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), hr, 0, 0.04, -0.03); cap.rotation.x = -0.25; head.add(cap);
-  if (hero.style === "long") { const b = mesh(G.box(0.95, 0.85, 0.3), hr, 0, -0.3, -0.3); head.add(b); }
-  if (hero.style === "tails") [-0.55, 0.55].forEach(x => { head.add(mesh(G.sph(0.2, 12), hr, x, -0.05, -0.1)); head.add(mesh(G.sph(0.08, 8), M("#FF6B9A"), x * 0.82, 0.08, -0.05)); });
-  if (hero.style === "curly") for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; head.add(mesh(G.sph(0.17, 10), hr, Math.cos(a) * 0.42, 0.3 + Math.sin(i) * 0.05, Math.sin(a) * 0.42 - 0.05)); }
-  g.userData = { head, armL, armR }; return g;
+  const g = new T3.Group(), sc = skinCol(), sk = M(sc, { roughness: 0.6, emissive: sc, emissiveIntensity: 0.08 }), hr = M(hairCol(), { roughness: 0.55 }),
+    sh = M(SHIRT[hero.shirt], { roughness: 0.7 }), pants = M("#3D4E7A"), shoe = M("#FFFFFF", { roughness: 0.5 });
+  [-0.16, 0.16].forEach(x => { g.add(mesh(G.cap(0.12, 0.3), pants, x, 0.33, 0)); const s = mesh(G.sph(0.15, 12), shoe, x, 0.08, 0.06); s.scale.set(1, 0.65, 1.35); g.add(s); });
+  const body = mesh(G.cap(0.31, 0.28), sh, 0, 0.88, 0); body.scale.set(1, 1, 0.9); g.add(body);
+  const armL = mesh(G.cap(0.095, 0.36), sh, -0.42, 0.95, 0), armR = mesh(G.cap(0.095, 0.36), sh, 0.42, 0.95, 0); armL.rotation.z = -0.3; armR.rotation.z = 0.3; g.add(armL, armR);
+  [-0.5, 0.5].forEach(x => g.add(mesh(G.sph(0.1, 12), sk, x, 0.68, 0)));
+  const R = 0.56, head = new T3.Group(); head.position.y = 1.66; g.add(head);
+  const skull = mesh(G.sph(R, 32), sk); skull.scale.set(1, 0.97, 0.95); head.add(skull);
+  [-1, 1].forEach(s => { const e = mesh(G.sph(0.11, 12), sk, s * 0.55, -0.02, -0.02); e.scale.set(0.6, 1, 0.8); head.add(e); });
+  head.add(mesh(G.sph(0.06, 12), sk, 0, -0.1, R * 0.95));
+  const smile = mesh(new T3.TorusGeometry(0.1, 0.022, 8, 20, Math.PI), M("#A8323F"), 0, -0.2, R * 0.88, false); smile.rotation.z = Math.PI; head.add(smile);
+  [-1, 1].forEach(s => { const b = onHead(head, R, s * 0.3, -0.13, mesh(G.sph(0.075, 10), M("#FF8FA0", { transparent: true, opacity: 0.55 }), 0, 0, 0, false), -0.01); b.scale.set(1, 0.7, 0.3); });
+  const eyes = [-1, 1].map(s => cartoonEye(head, R, s * 0.2, 0.03, EYES[hero.eyes || 0]));
+  [-1, 1].forEach(s => { const br = onHead(head, R, s * 0.21, 0.24, mesh(G.cap(0.022, 0.1), hr, 0, 0, 0, false), 0.005); br.rotateZ(Math.PI / 2 + s * 0.15); });
+  if (hero.freckles) [[-0.27, -0.06], [-0.33, -0.1], [-0.24, -0.12], [0.27, -0.06], [0.33, -0.1], [0.24, -0.12]].forEach(([x, y]) => onHead(head, R, x, y, mesh(G.sph(0.013, 6), M("#B5714A"), 0, 0, 0, false), 0));
+  if (hero.glasses) { const fr = M("#2B2B3A", { roughness: 0.35 });
+    eyes.forEach(e => { const ring = new T3.Mesh(new T3.TorusGeometry(0.15, 0.018, 8, 28), fr); ring.position.copy(e.position).add(V3(0, 0, 0.07)); ring.quaternion.copy(e.quaternion); head.add(ring); });
+    const bridge = mesh(G.cyl(0.014, 0.014, 0.12, 8), fr, 0, 0.05, R + 0.03, false); bridge.rotation.z = Math.PI / 2; head.add(bridge); }
+  hairdo(head, R, hr, hero.style);
+  g.userData = { head, armL, armR, eyes }; return g;
+}
+/** Hair styles on a head of radius R. */
+function hairdo(head, R, hr, style) {
+  const capPart = (theta, tilt = -0.5, grow = 1.05) => { const c = mesh(new T3.SphereGeometry(R * grow, 32, 16, 0, Math.PI * 2, 0, Math.PI * theta), hr, 0, 0.03, -0.02); c.rotation.x = tilt; head.add(c); return c; };
+  const ball = (x, y, z, r) => head.add(mesh(G.sph(r, 14), hr, x, y, z));
+  const bangs = (n, y = 0.36, z = 0.4, r = 0.11) => { for (let i = 0; i < n; i++) { const a = (i / (n - 1) - 0.5) * 1.5; ball(Math.sin(a) * 0.42, y - Math.abs(a) * 0.05, Math.cos(a) * z, r); } };
+  if (style === "short") { capPart(0.52); bangs(4, 0.44, 0.32, 0.09); }
+  if (style === "bob") { capPart(0.62, -0.42, 1.07); [-1, 1].forEach(s => { ball(s * 0.48, -0.12, -0.05, 0.24); ball(s * 0.42, -0.3, -0.1, 0.2); }); ball(0, -0.05, -0.38, 0.4); bangs(5, 0.33, 0.42, 0.11); }
+  if (style === "long") { capPart(0.62, -0.42, 1.07); bangs(5, 0.36, 0.4, 0.1); const b = mesh(G.cap(0.42, 0.55), hr, 0, -0.42, -0.26); b.scale.set(1.05, 1, 0.55); head.add(b);
+    [-1, 1].forEach(s => { const c = mesh(G.cap(0.13, 0.5), hr, s * 0.47, -0.38, -0.02); c.rotation.z = s * 0.08; head.add(c); }); }
+  if (style === "tails") { capPart(0.55); bangs(5, 0.36, 0.4, 0.1); [-1, 1].forEach(s => { ball(s * 0.62, -0.02, -0.12, 0.2); const t = mesh(G.cap(0.12, 0.25), hr, s * 0.7, -0.3, -0.14); t.rotation.z = s * 0.3; head.add(t);
+    head.add(mesh(G.sph(0.07, 10), M("#FF6B9A"), s * 0.5, 0.12, -0.08)); }); }
+  if (style === "bun") { capPart(0.55, -0.3); bangs(3, 0.4, 0.36, 0.09); ball(0, 0.5, -0.22, 0.24); const ri = mesh(new T3.TorusGeometry(0.17, 0.035, 8, 20), M("#FF6B9A"), 0, 0.4, -0.2); ri.rotation.x = Math.PI / 2 - 0.4; head.add(ri); }
+  if (style === "curly") { capPart(0.55); for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; ball(Math.cos(a) * 0.46, 0.3 + Math.sin(i * 1.7) * 0.06, Math.sin(a) * 0.46 - 0.06, 0.17); }
+    for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; ball(Math.cos(a) * 0.25, 0.52, Math.sin(a) * 0.25 - 0.05, 0.16); } }
+  if (style === "spiky") { capPart(0.52); for (let i = 0; i < 9; i++) { const a = (i / 8 - 0.5) * 2.2; const c = mesh(G.cone(0.13, 0.36, 8), hr, Math.sin(a) * 0.36, 0.55 - Math.abs(a) * 0.08, Math.cos(a) * 0.22); c.rotation.x = 0.5 * Math.cos(a); c.rotation.z = -Math.sin(a) * 0.7; head.add(c); } }
 }
 function makeFriend(kind) {
   const g = new T3.Group(); let head;
@@ -150,7 +194,7 @@ function makeFriend(kind) {
     head.add(mesh(G.sph(0.38), gr)); head.add(mesh(G.sph(0.22, 12), gr, 0, -0.1, 0.3)); [-0.15, 0.15].forEach(x => { const h = mesh(G.cone(0.07, 0.25, 8), y, x, 0.38, 0); head.add(h); });
     [-1, 1].forEach(s => { const w = mesh(new T3.CircleGeometry(0.45, 3), M("#7FD9A0", { side: T3.DoubleSide }), s * 0.45, 0.85, -0.25); w.rotation.y = s * 0.9; g.add(w); });
     for (let i = 0; i < 3; i++) g.add(mesh(G.cone(0.08, 0.2, 6), y, 0, 0.98 - i * 0.22, -0.4 + i * 0.05)); }
-  [-0.14, 0.14].forEach(x => { head.add(mesh(G.sph(0.08, 10), M("#fff"), x, 0.08, 0.32)); head.add(mesh(G.sph(0.05, 8), M("#222"), x, 0.08, 0.38)); });
+  g.userData.eyes = [-0.15, 0.15].map(x => cartoonEye(head, 0.38, x, 0.08, "#3A2416", 0.72));
   [-0.2, 0.2].forEach(x => g.add(mesh(G.sph(0.14, 10), g.children[0].material, x, 0.12, 0.1)));
   g.userData.head = head; return g;
 }
@@ -159,10 +203,10 @@ function makeLeo() {
   g.add(mesh(G.sph(0.7), y, 0, 0.8, 0)); const head = new T3.Group(); head.position.set(0, 1.85, 0.2); g.add(head);
   for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; head.add(mesh(G.sph(0.32, 10), mane, Math.cos(a) * 0.62, Math.sin(a) * 0.62, -0.1)); }
   head.add(mesh(G.sph(0.6), y)); head.add(mesh(G.sph(0.25, 12), M("#FFE2A8"), 0, -0.18, 0.45)); head.add(mesh(G.sph(0.08, 8), M("#5A2E1A"), 0, -0.08, 0.68));
-  [-0.2, 0.2].forEach(x => { head.add(mesh(G.sph(0.1, 10), M("#fff"), x, 0.12, 0.5)); head.add(mesh(G.sph(0.06, 8), M("#222"), x, 0.12, 0.58)); });
+  const eyes = [-0.21, 0.21].map(x => cartoonEye(head, 0.6, x, 0.13, "#6B3E1A", 0.95));
   const crown = new T3.Group(); crown.position.set(0, 0.7, 0); head.add(crown); crown.add(mesh(G.cyl(0.4, 0.4, 0.22, 20), M("#FFD23F", { metalness: 0.4, roughness: 0.3 })));
   const slots = []; for (let i = 0; i < 4; i++) { const a = (i - 1.5) * 0.55; const s = mesh(G.sph(0.08, 8), M("#BBB"), Math.sin(a) * 0.4, 0.05, Math.cos(a) * 0.4); crown.add(s); slots.push(s); }
-  g.userData = { head, slots }; return g;
+  g.userData = { head, slots, eyes }; return g;
 }
 function starMesh() { const sh = new T3.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.18 : 0.42, a = i / 10 * Math.PI * 2 + Math.PI / 2; i ? sh.lineTo(Math.cos(a) * r, Math.sin(a) * r) : sh.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
   const s = mesh(new T3.ExtrudeGeometry(sh, { depth: 0.14, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2 }), M("#FFD23F", { emissive: "#AA7700", emissiveIntensity: 0.35, metalness: 0.3, roughness: 0.35 }));
@@ -185,6 +229,10 @@ function tick() {
   sun.position.set(camL.x + 8, 16, 10); sun.target.position.set(camL.x, 0, 0);
   [kid, friend, leo].forEach((c, i) => { if (!c) return; const hd = c.userData.head; if (hd) hd.rotation.z = Math.sin(t * 1.5 + i) * 0.06; });
   if (talking) { talking.scale.y = 1 + Math.abs(Math.sin(t * 12)) * 0.06; talking.userData.head.rotation.x = Math.sin(t * 9) * 0.08; }
+  // blink every few seconds
+  [kid, friend, leo].forEach(c => { if (!c || !c.userData.eyes) return; const u = c.userData; if (!u.blinkAt) u.blinkAt = t + 1 + Math.random() * 3;
+    const k = t - u.blinkAt, y = k < 0 ? 1 : k < 0.07 ? 1 - k / 0.07 * 0.9 : k < 0.15 ? 0.1 + (k - 0.07) / 0.08 * 0.9 : 1; u.eyes.forEach(e => e.scale.y = y);
+    if (k >= 0.15) u.blinkAt = t + 2.2 + Math.random() * 3.5; });
   if (friend && friend.userData.tail) friend.userData.tail.rotation.z = Math.sin(t * 10) * 0.5;
   scene.traverse(o => { if (o.userData.spin) o.rotation.y += dt * 2; });
   for (let i = anims.length - 1; i >= 0; i--) if (anims[i](dt, t)) anims.splice(i, 1);
@@ -226,25 +274,96 @@ function titleScreen() {
   const f = el("button", "pill", (hero.friend ? FRIENDS[hero.friend].e : "🦊") + " " + TX.myFriend); f.onclick = () => friendScreen(false); r.append(h, f); tsc.append(r); ui.append(tsc);
 }
 function rebuildKid() { const p = kid.position.clone(); scene.remove(kid); kid = makeKid(); kid.position.copy(p); scene.add(kid); }
+// ---------- photo → hero: the parent fits the face into an oval, then we read colours and hair shape ----------
+// Everything happens on this device. The photo is never saved: after the analysis the canvas is cleared and only colours + style stay.
+const hex = (c) => "#" + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
+const rgbOf = (h) => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
+const dist = (a, b) => Math.sqrt(2 * (a[0] - b[0]) ** 2 + 4 * (a[1] - b[1]) ** 2 + 3 * (a[2] - b[2]) ** 2) / 3;
+const lum = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+function toHsl([r, g, b]) { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2; let h = 0, s = 0;
+  if (mx !== mn) { const d = mx - mn; s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h /= 6; } return [h, s, l]; }
+function fromHsl([h, s, l]) { const f = (n) => { const k = (n + h * 12) % 12, a = s * Math.min(l, 1 - l); return 255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))); }; return [f(0), f(8), f(4)]; }
+/** Cartoon-friendly colour: keep the hue, tame the light/saturation, lean a little toward the nearest palette colour. */
+function cartoonize(c, palette, sMin, sMax, lMin, lMax, lean = 0.25) {
+  const [h, s, l] = toHsl(c); const d = fromHsl([h, Math.max(sMin, Math.min(sMax, s * 1.1)), Math.max(lMin, Math.min(lMax, l * 1.06))]);
+  let best = palette[0], bd = 1e9; palette.forEach(p => { const q = rgbOf(p), dd = dist(q, d); if (dd < bd) { bd = dd; best = q; } });
+  return hex(d.map((v, i) => v * (1 - lean) + best[i] * lean));
+}
+function photoScreen(file, onDone) {
+  const W = 300, H = 390, OX = 150, OY = 205, RX = 86, RY = 112; // oval in canvas pixels
+  const wrap = el("div", "photo"); const cv = el("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d", { willReadFrequently: true });
+  const hint = el("div", "phint", TX.fit); const row = el("div", "row"); row.style.justifyContent = "center";
+  const zm = el("button", "pill", "➖"), zp = el("button", "pill", "➕"), ok = el("button", "pill go", TX.done), no = el("button", "pill", "✕");
+  row.append(no, zm, zp, ok); wrap.append(hint, cv, row); ui.append(wrap);
+  const url = URL.createObjectURL(file), im = new Image(); let sc = 1, ox = 0, oy = 0;
+  const draw = (overlay = true) => { g.fillStyle = "#ddd"; g.fillRect(0, 0, W, H); g.drawImage(im, ox, oy, im.width * sc, im.height * sc);
+    if (!overlay) return; g.save(); g.fillStyle = "rgba(255,255,255,.55)"; g.beginPath(); g.rect(0, 0, W, H); g.ellipse(OX, OY, RX, RY, 0, 0, Math.PI * 2); g.fill("evenodd");
+    g.setLineDash([10, 8]); g.lineWidth = 4; g.strokeStyle = "#2E9472"; g.beginPath(); g.ellipse(OX, OY, RX, RY, 0, 0, Math.PI * 2); g.stroke(); g.restore(); };
+  im.onload = () => { sc = Math.max(W / im.width, H / im.height); ox = (W - im.width * sc) / 2; oy = (H - im.height * sc) / 2; draw(); };
+  im.onerror = () => { close(); };
+  im.src = url;
+  const zoom = (k, cx = OX, cy = OY) => { const ns = Math.max(0.05, Math.min(20, sc * k)); ox = cx - (cx - ox) * ns / sc; oy = cy - (cy - oy) * ns / sc; sc = ns; draw(); };
+  zm.onclick = () => zoom(1 / 1.15); zp.onclick = () => zoom(1.15);
+  // drag with one finger, pinch with two
+  const pts = new Map(); let pinch = 0;
+  const pos = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
+  cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, pos(e)); if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+  cv.addEventListener("pointermove", e => { if (!pts.has(e.pointerId)) return; const p = pos(e), q = pts.get(e.pointerId);
+    if (pts.size === 1) { ox += p[0] - q[0]; oy += p[1] - q[1]; pts.set(e.pointerId, p); draw(); return; }
+    pts.set(e.pointerId, p); const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch > 0) zoom(d / pinch, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pinch = d; });
+  const up = e => { pts.delete(e.pointerId); pinch = 0; }; cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+  cv.addEventListener("wheel", e => { e.preventDefault(); const p = pos(e); zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1, p[0], p[1]); }, { passive: false });
+  function close() { URL.revokeObjectURL(url); g.clearRect(0, 0, W, H); cv.width = cv.height = 1; wrap.remove(); }
+  no.onclick = () => { close(); onDone(null); };
+  ok.onclick = () => { draw(false); const res = analyzeFace(g, W, H, OX, OY, RX, RY); close(); onDone(res); };
+}
+/** Reads the face inside the oval: skin from the cheeks, hair above the forehead, hair length from the sides below the chin. */
+function analyzeFace(g, W, H, cx, cy, rx, ry) {
+  const box = (x, y, w, h) => { x = Math.round(Math.max(0, Math.min(W - 2, x - w / 2))); y = Math.round(Math.max(0, Math.min(H - 2, y - h / 2)));
+    w = Math.max(2, Math.min(W - x, Math.round(w))); h = Math.max(2, Math.min(H - y, Math.round(h))); return g.getImageData(x, y, w, h).data; };
+  const median = (...ds) => { const ch = [[], [], []]; ds.forEach(d => { for (let i = 0; i < d.length; i += 4) { ch[0].push(d[i]); ch[1].push(d[i + 1]); ch[2].push(d[i + 2]); } });
+    return ch.map(a => { a.sort((p, q) => p - q); return a[a.length >> 1]; }); };
+  const texture = (d, w) => { let s = 0, n = 0; for (let i = 4; i < d.length; i += 4) { if ((i / 4) % w === 0) continue; s += Math.abs(lum([d[i], d[i + 1], d[i + 2]]) - lum([d[i - 4], d[i - 3], d[i - 2]])); n++; } return n ? s / n : 0; };
+  const skin = median(box(cx - 0.45 * rx, cy + 0.22 * ry, 0.22 * rx, 0.16 * ry), box(cx + 0.45 * rx, cy + 0.22 * ry, 0.22 * rx, 0.16 * ry), box(cx, cy - 0.42 * ry, 0.3 * rx, 0.1 * ry));
+  const bg = median(box(14, 14, 24, 24), box(W - 14, 14, 24, 24));
+  let hairTop = median(box(cx, cy - 1.06 * ry, 0.6 * rx, 0.12 * ry), box(cx, cy - 0.9 * ry, 0.5 * rx, 0.08 * ry));
+  if (dist(hairTop, skin) < 40) { const alt = median(box(cx - 0.95 * rx, cy - 0.55 * ry, 0.14 * rx, 0.2 * ry), box(cx + 0.95 * rx, cy - 0.55 * ry, 0.14 * rx, 0.2 * ry)); if (dist(alt, skin) >= 40) hairTop = alt; }
+  const bgLike = (c) => dist(c, bg) < 32 && dist(bg, hairTop) > 45;
+  const isHair = (c) => dist(c, hairTop) < 58 && dist(c, skin) > 30 && !bgLike(c);
+  const side = (fx, fy, w = 0.16, h = 0.22) => [-1, 1].map(s => median(box(cx + s * fx * rx, cy + fy * ry, w * rx, h * ry)));
+  const ear = side(1.1, 0.0), chin = side(1.08, 0.8), low = side(1.0, 1.15, 0.2, 0.15);
+  const sidesHair = ear.some(isHair), long = chin.some(isHair) || low.some(isHair);
+  const tW = Math.round(0.6 * rx), tex = texture(box(cx, cy - 1.06 * ry, tW, 0.14 * ry), Math.max(2, Math.min(W, tW)));
+  const curly = tex > 16 && sidesHair && !long;
+  const bridge = median(box(cx, cy - 0.06 * ry, 0.1 * rx, 0.06 * ry)), glasses = lum(bridge) < lum(skin) * 0.5;
+  const bald = dist(hairTop, skin) < 40;
+  return {
+    skinC: cartoonize(skin, SKIN, 0.22, 0.62, 0.32, 0.86),
+    hairC: cartoonize(bald ? rgbOf(HAIR[1]) : hairTop, HAIR, 0.05, 0.75, 0.07, 0.72, 0.2),
+    style: long ? "long" : curly ? "curly" : sidesHair ? "bob" : "short", glasses,
+  };
+}
 function heroScreen(thenFriend) {
-  clearUI(); kid.position.set(0, 0, 0); setCam(0, 1.9, innerWidth < innerHeight ? 5.6 : 4.6, 0, innerWidth < innerHeight ? 0.4 : 1.25, 0, true); speak(TX.heroQ, 1.2);
+  clearUI(); kid.position.set(0, 0, 0); kid.rotation.y = 0; setCam(0, 1.9, innerWidth < innerHeight ? 5.6 : 4.6, 0, innerWidth < innerHeight ? 0.4 : 1.25, 0, true); speak(TX.heroQ, 1.2);
   const pn = el("div", "panel"); pn.append(el("h2", null, TX.heroQ));
-  const sw = (label, list, key) => { pn.append(el("div", "lab", label)); const r = el("div", "row"); list.forEach((c, i) => { const b = el("button", "sw" + (hero[key] === i ? " on" : "")); b.style.background = c;
-    b.onclick = () => { hero[key] = i; [...r.children].forEach(x => x.classList.remove("on")); b.classList.add("on"); rebuildKid(); jump(kid, 0.3); }; r.append(b); }); pn.append(r); };
-  sw(TX.skin, SKIN, "skin"); sw(TX.hair, HAIR, "hair");
-  pn.append(el("div", "lab", TX.style)); const sr = el("div", "row"); STYLES.forEach(([k, e]) => { const b = el("button", "pill" + (hero.style === k ? " on" : ""), e); b.onclick = () => { hero.style = k; [...sr.children].forEach(x => x.classList.remove("on")); b.classList.add("on"); rebuildKid(); }; sr.append(b); }); pn.append(sr);
-  sw(TX.shirt, SHIRT, "shirt");
-  // photo → two colours (skin from the middle of the face, hair from the top); the image itself is dropped right away
+  // photo first: it fills colours and hair, the rest can be fixed by hand
   const fr = el("div", "row"); const inp = el("input"); inp.type = "file"; inp.accept = "image/*"; inp.setAttribute("capture", "user"); inp.style.display = "none";
-  const pb = el("button", "pill", TX.photo); pb.onclick = () => inp.click();
-  inp.onchange = () => { const f = inp.files[0]; if (!f) return; const url = URL.createObjectURL(f), im = new Image();
-    im.onload = () => { const cv = document.createElement("canvas"); cv.width = cv.height = 60; const g = cv.getContext("2d"); const s = Math.min(im.width, im.height);
-      g.drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, 60, 60); URL.revokeObjectURL(url); inp.value = "";
-      const avg = (x0, y0, x1, y1) => { const d = g.getImageData(x0, y0, x1 - x0, y1 - y0).data; let r = 0, gg = 0, b = 0, n = d.length / 4; for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; } return [r / n, gg / n, b / n]; };
-      const near = (rgb, list) => { let bi = 0, bd = 1e9; list.forEach((h, i) => { const c = [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16)); const dd = c.reduce((s, v, k) => s + (v - rgb[k]) ** 2, 0); if (dd < bd) { bd = dd; bi = i; } }); return bi; };
-      hero.skin = near(avg(22, 26, 38, 40), SKIN); hero.hair = near(avg(20, 2, 40, 10), HAIR); g.clearRect(0, 0, 60, 60); heroScreen(thenFriend); jump(kid, 0.5); };
-    im.src = url; };
+  const pb = el("button", "pill go", TX.photo); pb.onclick = () => inp.click();
+  inp.onchange = () => { const f = inp.files[0]; inp.value = ""; if (!f) return; pn.style.display = "none";
+    photoScreen(f, (res) => { if (res) { Object.assign(hero, res); rebuildKid(); } heroScreen(thenFriend); if (res) { jump(kid, 0.5); speak(TX.looks, 1.2); } }); };
   fr.append(pb, inp); pn.append(fr, el("div", "note", TX.photoNote));
+  const sw = (label, list, key, ckey) => { pn.append(el("div", "lab", label)); const r = el("div", "row");
+    const all = list.map((c, i) => [c, () => { hero[key] = i; if (ckey) hero[ckey] = ""; }, () => (!ckey || !hero[ckey]) && hero[key] === i]);
+    if (ckey && hero[ckey]) all.unshift([hero[ckey], () => {}, () => true, "📷"]);
+    all.forEach(([c, set, on, mark]) => { const b = el("button", "sw" + (on() ? " on" : ""), mark || ""); b.style.background = c;
+      b.onclick = () => { set(); [...r.children].forEach(x => x.classList.remove("on")); b.classList.add("on"); rebuildKid(); jump(kid, 0.3); }; r.append(b); }); pn.append(r); };
+  sw(TX.skin, SKIN, "skin", "skinC"); sw(TX.hair, HAIR, "hair", "hairC");
+  pn.append(el("div", "lab", TX.style)); const sr = el("div", "row");
+  STYLES.forEach(([k, e]) => { const b = el("button", "pill" + (hero.style === k ? " on" : ""), e); b.onclick = () => { hero.style = k; [...sr.children].forEach(x => x.classList.remove("on")); b.classList.add("on"); rebuildKid(); }; sr.append(b); }); pn.append(sr);
+  sw(TX.eyes, EYES, "eyes");
+  const tg = el("div", "row"); [["glasses", "👓 " + TX.glasses], ["freckles", "✨ " + TX.freckles]].forEach(([k, l]) => { const b = el("button", "pill" + (hero[k] ? " on" : ""), l);
+    b.onclick = () => { hero[k] = !hero[k]; b.classList.toggle("on", hero[k]); rebuildKid(); }; tg.append(b); }); pn.append(tg);
+  sw(TX.shirt, SHIRT, "shirt");
   pn.append(el("div", "lab", TX.nameL)); const ni = el("input", "name"); ni.value = hero.name || ""; ni.maxLength = 20; ni.oninput = () => hero.name = ni.value.trim(); pn.append(ni);
   const ok = el("button", "pill go", TX.done); ok.onclick = () => { saveHero(); thenFriend || !hero.friend ? friendScreen(thenFriend) : titleScreen(); }; pn.append(ok);
   ui.append(pn);

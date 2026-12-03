@@ -42,6 +42,15 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 .parent{background:var(--card);border-radius:20px;padding:16px;display:grid;gap:12px;font-size:17px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .muted{color:var(--muted);font-size:14px}
+.vbox{display:grid;gap:10px;border-top:2px dashed #0001;border-bottom:2px dashed #0001;padding:10px 0}
+.pill small{font-weight:700;opacity:.85;font-size:14px}
+.phr{display:grid;gap:8px}
+.ph{display:flex;align-items:center;gap:8px;background:#F6F3EC;border-radius:16px;padding:8px 10px}
+.ph.has{background:var(--g2)}
+.ph .tx{flex:1;font-weight:700;font-size:17px}
+.ph .pill{padding:10px 14px}
+.pill.rec.live{background:var(--r);color:#fff;animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.07)}}
 svg.shape{width:96px;height:96px}
 .flip{width:84px;height:84px;perspective:600px;background:none;padding:0}
 .flip .in{position:relative;width:100%;height:100%;transition:transform .5s;transform-style:preserve-3d}
@@ -86,6 +95,7 @@ canvas.tr{width:min(92vw,52vh);height:min(92vw,52vh)}
 </head>
 <body>
 <div class="app" id="app"></div>
+<script src="voice.js"></script>
 <script>
 /* Лео учит — развивающие игры 3–6 лет. Без рекламы, без входа, ничего не отправляется: прогресс хранится только в этом браузере. */
 const $ = (s) => document.querySelector(s);
@@ -127,9 +137,7 @@ const t = (k) => T[lang][k];
 let voiceOn = LS.get("voice", true);
 function say(text) {
   if (!voiceOn) return;
-  try { if (window.AndroidTTS) { AndroidTTS.speak(String(text), lang, 1.15); return; } } catch {}   // the app: Android's own voice
-  if (!("speechSynthesis" in window)) return;
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = lang === "ru" ? "ru-RU" : "de-DE"; u.rate = 0.9; u.pitch = 1.15; speechSynthesis.speak(u); } catch {}
+  Voice.say(String(text), lang, 1.15);   // запись «Голос мамы», иначе выбранный голос Android / браузера
 }
 function addStar(n = 1) { stars += n; LS.set("stars", stars); const s = $("#stars"); if (s) s.textContent = "⭐ " + stars; }
 function tooLong() { return limit > 0 && Date.now() - startedAt > limit * 60000; }
@@ -510,6 +518,7 @@ function finish(kind, mistakes) {
 }
 
 function parents() {
+  Voice.stop();
   const app = $("#app"); app.replaceChildren(header(t("parents"), true));
   const p = el("div", "parent");
   const mk = (label, values, cur, set) => { const r = el("div", "row"); r.append(el("b", null, label + ":")); values.forEach(([v, l]) => { const b = el("button", "pill" + (v === cur ? " on" : ""), l); b.onclick = () => { set(v); parents(); }; r.append(b); }); return r; };
@@ -517,8 +526,90 @@ function parents() {
   p.append(mk(t("group"), GROUPS4.map(([k]) => [k, t(k)]), group, v => { group = v; LS.set("group", v); }));
   p.append(mk(t("limitL"), [[10, "10"], [15, "15"], [20, "20"], [0, "∞"]], limit, v => { limit = v; LS.set("limit", v); }));
   p.append(mk(t("sound"), [[true, "🔊"], [false, "🔇"]], voiceOn, v => { voiceOn = v; LS.set("voice", v); }));
+  p.append(voiceBox());
   p.append(el("div", "muted", t("parentNote")));
   const rs = el("button", "pill", t("reset")); rs.onclick = () => { stars = 0; LS.set("stars", 0); parents(); }; p.append(rs);
+  app.append(p);
+}
+
+// ---------- голос: выбор, скорость, тон, «Голос мамы» ----------
+const VT = {
+  ru: { voice: "Голос", rate: "Скорость", tone: "Тон", slow: "🐢 медленно", normal: "обычно", fast: "🐇 быстрее", low: "ниже", mid: "обычный", high: "выше",
+    listen: "▶ Послушать", sample: "Привет! Я Лео. Давай считать: один, два, три. Молодец!", sys: "Стандартный", loading: "Ищу голоса…",
+    none: "Других голосов нет. В Android: Настройки → Синтез речи → Google → установить голоса.",
+    mom: "🎙 Голос мамы", momS: (n) => `записано фраз: ${n}`, momT: "Голос мамы",
+    momNote: "Запишите фразы своим голосом — игра будет говорить ими. Что не записано, скажет обычный голос. Сначала идут главные фразы, потом те, что звучали в игре чаще всего. Записи остаются только на этом телефоне.",
+    use: "Играть записи", rec: "🎙", stop: "⏹ Стоп", recNow: "Говорите… нажмите ⏹, когда закончите", perm: "Разрешите микрофон и нажмите 🎙 ещё раз.",
+    noMic: "Здесь запись не работает. Откройте игру в приложении Why Not или в Chrome.",
+    more: "Показать ещё", delAll: "Удалить все записи", sure: "Удалить все записи?", short: "Слишком коротко — попробуйте ещё раз." },
+  de: { voice: "Stimme", rate: "Tempo", tone: "Tonhöhe", slow: "🐢 langsam", normal: "normal", fast: "🐇 schneller", low: "tiefer", mid: "normal", high: "höher",
+    listen: "▶ Anhören", sample: "Hallo! Ich bin Leo. Wir zählen: eins, zwei, drei. Super!", sys: "Standard", loading: "Suche Stimmen…",
+    none: "Keine weiteren Stimmen. In Android: Einstellungen → Sprachausgabe → Google → Stimmen installieren.",
+    mom: "🎙 Mamas Stimme", momS: (n) => `aufgenommen: ${n}`, momT: "Mamas Stimme",
+    momNote: "Nehmen Sie Sätze mit Ihrer Stimme auf — das Spiel spricht dann damit. Was fehlt, sagt die normale Stimme. Zuerst die wichtigsten Sätze, dann die, die im Spiel am häufigsten vorkamen. Die Aufnahmen bleiben nur auf diesem Handy.",
+    use: "Aufnahmen verwenden", rec: "🎙", stop: "⏹ Stopp", recNow: "Sprechen Sie… ⏹ drücken, wenn fertig", perm: "Mikrofon erlauben und 🎙 nochmal drücken.",
+    noMic: "Aufnahme geht hier nicht. Öffnen Sie das Spiel in der App Why Not oder in Chrome.",
+    more: "Mehr zeigen", delAll: "Alle Aufnahmen löschen", sure: "Alle Aufnahmen löschen?", short: "Zu kurz — bitte nochmal." },
+};
+const vt = (k) => VT[lang][k];
+function voiceBox() {
+  const box = el("div", "vbox"); const c = Voice.cfg;
+  const opt = (label, list, cur, key) => { const r = el("div", "row"); r.append(el("b", null, label + ":")); list.forEach(([v, l]) => { const b = el("button", "pill" + (v === cur ? " on" : ""), l);
+    b.onclick = () => { Voice.set(key, v); [...r.querySelectorAll(".pill")].forEach(x => x.classList.toggle("on", x === b)); Voice.say(vt("sample"), lang, 1.15); }; r.append(b); }); return r; };
+  const vr = el("div", "row"); vr.append(el("b", null, vt("voice") + ":"), el("span", "muted", vt("loading"))); box.append(vr);
+  Voice.voices(lang).then(list => {
+    vr.replaceChildren(el("b", null, vt("voice") + ":"));
+    const all = [["", vt("sys")]].concat(list.slice(0, 12).map((v, i) => [v.id, prettyVoice(v, i)]));
+    all.forEach(([id, l]) => { const b = el("button", "pill" + ((Voice.cfg.voice || "") === id ? " on" : ""), l);
+      b.onclick = () => { Voice.set("voice", id); [...vr.querySelectorAll(".pill")].forEach(x => x.classList.toggle("on", x === b)); Voice.say(vt("sample"), lang, 1.15); }; vr.append(b); });
+    if (!list.length) vr.append(el("div", "muted", vt("none")));
+  });
+  box.append(opt(vt("rate"), [[0.75, vt("slow")], [0.9, vt("normal")], [1.05, vt("fast")]], c.rate, "rate"));
+  box.append(opt(vt("tone"), [[0.88, vt("low")], [1, vt("mid")], [1.12, vt("high")]], c.tone, "tone"));
+  const r = el("div", "row"); const l = el("button", "pill", vt("listen")); l.onclick = () => Voice.say(vt("sample"), lang, 1.15);
+  const m = el("button", "pill on", `${vt("mom")} <small>· ${vt("momS")(Voice.count(lang))}</small>`); m.onclick = () => { momShow = 40; momPage(); };
+  r.append(l, m); box.append(r); return box;
+}
+/** Имена голосов Android длинные («ru-ru-x-ruf-local»), поэтому показываем коротко: «Голос 1», ☁ — нужен интернет. */
+function prettyVoice(v, i) {
+  const n = String(v.name || "");
+  const nice = /^[A-Za-zА-Яа-яÄÖÜäöüß]+( [A-Za-zА-Яа-яÄÖÜäöüß()]+)*$/.test(n) && n.length < 28 ? n : (lang === "ru" ? "Голос " : "Stimme ") + (i + 1);
+  return nice + (v.local === false ? " ☁" : "");
+}
+function momBase() {
+  const k = ["hi", "hubQ", "great", "tryAgain", "howOld", "tapAny", "tapCount", "sameColor", "findBig", "findSmall", "addQ", "findPair", "oddQ", "openAll", "start", "write",
+    "sortQ", "biggest", "smallest", "longest", "shortest", "dotsQ", "rest"];
+  return k.map(t).filter(Boolean).concat(NUM[lang].slice(1), Object.values(LIFE[lang]));
+}
+let momShow = 40;
+function momPage() {
+  Voice.stop();
+  const app = $("#app"); app.replaceChildren(header(vt("momT"), true, parents));
+  const p = el("div", "parent"); p.append(el("div", "muted", vt("momNote")));
+  const use = el("button", "pill" + (Voice.cfg.useRec ? " on" : ""), (Voice.cfg.useRec ? "✓ " : "") + vt("use")); use.onclick = () => { Voice.set("useRec", !Voice.cfg.useRec); momPage(); };
+  const cnt = el("b", null, vt("momS")(Voice.count(lang))); const top = el("div", "row"); top.append(use, cnt); p.append(top);
+  const msg = el("div", "muted"); p.append(msg);
+  const list = Voice.phrases(lang, momBase());
+  const box = el("div", "phr");
+  list.slice(0, momShow).forEach(ph => {
+    const row = el("div", "ph"); row.append(el("span", "tx", ph.text));
+    const rb = el("button", "pill rec", vt("rec")), pb = el("button", "pill", "▶"), db = el("button", "pill", "🗑");
+    const sync = () => { const h = Voice.has(lang, ph.text); row.classList.toggle("has", h); pb.style.display = db.style.display = h ? "" : "none"; cnt.textContent = vt("momS")(Voice.count(lang)); };
+    rb.onclick = async () => {
+      if (Voice.recording()) {
+        if (!rb.classList.contains("live")) return; // идёт запись другой фразы
+        const ok = await Voice.recStop(); rb.classList.remove("live"); rb.innerHTML = vt("rec"); msg.textContent = ok ? "" : vt("short"); sync(); if (ok) Voice.play(lang, ph.text); return;
+      }
+      const r = await Voice.recStart(lang, ph.text);
+      if (r === "ok") { rb.classList.add("live"); rb.innerHTML = vt("stop"); msg.textContent = vt("recNow"); }
+      else msg.textContent = r === "permission" ? vt("perm") : vt("noMic");
+    };
+    pb.onclick = () => Voice.play(lang, ph.text); db.onclick = async () => { await Voice.del(lang, ph.text); sync(); };
+    row.append(rb, pb, db); box.append(row); sync();
+  });
+  p.append(box);
+  if (list.length > momShow) { const mo = el("button", "pill", vt("more") + ` (${list.length - momShow})`); mo.onclick = () => { momShow += 40; momPage(); }; p.append(mo); }
+  const da = el("button", "pill", vt("delAll")); da.onclick = async () => { if (confirm(vt("sure"))) { await Voice.delAll(); momPage(); } }; p.append(da);
   app.append(p);
 }
 document.documentElement.lang = lang;
