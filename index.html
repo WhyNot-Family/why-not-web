@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Why Not</title>
+<meta name="theme-color" content="#1f6b52">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='50' fill='%231f6b52'/><path d='M50 22a16 16 0 1 1-.01 0zM50 30a8 8 0 1 0 .01 0zM38 48l12 24 12-24z' fill='white'/></svg>">
+<link rel="stylesheet" href="style.css">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <div class="logo">●</div>
+  <h1>Why Not</h1>
+  <p id="loginText">Войди тем же Google-аккаунтом, что и в приложении на телефоне.</p>
+  <button id="loginBtn" class="btn primary big">Войти через Google</button>
+  <label class="remember"><input type="checkbox" id="remember" checked> Запомнить на 7 дней</label>
+  <p class="muted small">Данные берутся из твоих файлов на Google Диске (папка «Мои задачи»). Сайт ничего не хранит у себя.</p>
+</div>
+
+<div id="app" class="app" hidden>
+  <aside id="nav" class="nav">
+    <div class="brand"><span class="dot"></span> Why Not</div>
+    <button data-sec="tasks" class="navi">✅ Мои задачи</button>
+    <button data-sec="notes" class="navi">📝 Заметки</button>
+    <button data-sec="payments" class="navi">💶 Платежи</button>
+    <button data-sec="cards" class="navi">🏷️ Карты магазинов</button>
+    <div class="navfoot">
+      <div id="who" class="muted small"></div>
+      <button id="logout" class="link small">Выйти</button>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="top">
+      <button id="menu" class="iconbtn" aria-label="Меню">☰</button>
+      <h2 id="title">Мои задачи</h2>
+      <span id="status" class="muted small"></span>
+      <button id="refresh" class="iconbtn" title="Обновить" aria-label="Обновить">⟳</button>
+    </header>
+    <main id="out"></main>
+  </div>
+  <div id="scrim" class="scrim" hidden></div>
+</div>
+<div id="dlg" class="dlgwrap" hidden><div class="dlg" id="dlgBody"></div></div>
+<div id="toast" class="toast" hidden></div>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
