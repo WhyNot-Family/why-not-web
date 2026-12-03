@@ -43,6 +43,26 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .muted{color:var(--muted);font-size:14px}
 svg.shape{width:96px;height:96px}
+.flip{width:84px;height:84px;perspective:600px;background:none;padding:0}
+.flip .in{position:relative;width:100%;height:100%;transition:transform .5s;transform-style:preserve-3d}
+.flip.open .in{transform:rotateY(180deg)}
+.flip .f,.flip .b{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:20px;display:grid;place-items:center;font-size:44px;box-shadow:0 5px 0 #0002}
+.flip .f{background:#8BCB7E}.flip .b{background:#fff;transform:rotateY(180deg)}
+.lane{position:relative;width:100%;height:58px;background:#E9F5EE;border-radius:16px;margin:4px 0;border-right:10px dashed #2B2B3A33}
+.lane span{position:absolute;left:36px;top:4px;font-size:44px;transition:left 2.4s cubic-bezier(.3,.7,.4,1);display:inline-block}
+.lane span i{display:inline-block;transform:scaleX(-1);font-style:normal}
+.lane b{position:absolute;left:10px;top:14px;font-size:22px;color:var(--muted)}
+.dice{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:96px;height:96px;padding:10px;background:#fff;border-radius:18px}
+.dice.ten{grid-template-columns:repeat(5,1fr);width:150px;height:72px}
+.dice u{border-radius:50%;background:transparent}.dice u.on{background:var(--r)}.dice.ten u{border:2px solid #0001}.dice.ten u.on{background:var(--b)}
+.p3{perspective:420px;width:96px;height:96px;display:grid;place-items:center}
+.cube{width:60px;height:60px;position:relative;transform-style:preserve-3d;animation:spin 7s linear infinite}
+.cube i{position:absolute;inset:0;border-radius:4px;border:2px solid #0002}
+@keyframes spin{from{transform:rotateX(-22deg) rotateY(0)}to{transform:rotateX(-22deg) rotateY(360deg)}}
+@keyframes wob{50%{transform:rotate(8deg)}}
+.ball{width:76px;height:76px;border-radius:50%;animation:wob 3s ease-in-out infinite}
+.cat{display:flex;align-items:center;gap:0}.cat u{width:22px;height:22px;border-radius:50%;background:#7CC66D;margin-left:-4px;border:2px solid #5DA84E}
+canvas.tr{width:min(300px,78vw);height:min(300px,78vw);background:#fff;border-radius:28px;box-shadow:0 5px 0 #0001;touch-action:none}
 @media (max-width:520px){.show{font-size:40px}.opt{min-width:80px;min-height:80px;font-size:36px}.dot{width:72px;height:72px}.card{width:70px;height:70px;font-size:36px}}
 </style>
 </head>
@@ -67,7 +87,11 @@ const T = {
     parentNote: "Без рекламы и покупок. Ничего не отправляется в интернет. После игры — маленькое задание в жизни: сделайте его вместе.",
     reset: "Сбросить звёзды", sound: "Озвучка", howOld: "Сколько тебе лет?", g12: "1–2 года", g23: "2–3 года", g34: "3–4 года", g46: "4–6 лет", sounds: "Кто это?", tapAny: "Нажми на любого!", small: "2–3 года", big: "3–5 лет", find2: "Покажи", match: "Цвет к цвету",
     sameColor: "Найди такой же цвет!", count3: "Раз, два, три", size: "Большой и маленький", findBig: "Где большой?", findSmall: "Где маленький?",
-    where: "Где котик?", add: "Сложи", addQ: "Сколько будет вместе?", group: "Группа", tapCount: "Нажимай и считай!" },
+    where: "Где котик?", add: "Сложи", addQ: "Сколько будет вместе?", group: "Группа", tapCount: "Нажимай и считай!",
+    hide: "Прятки", race: "Кто первый?", dots: "Точки", shapes3d: "3D-фигуры", order: "Сравни", trace: "Пиши цифры", spot: "Формы в картинке",
+    openAll: "Открой все листочки!", winner: "Кто пришёл", start: "Начни с зелёной точки", write: "Напиши цифру", erase: "Стереть",
+    sortQ: "Нажимай от самого маленького к самому большому!", biggest: "Где самый большой?", smallest: "Где самый маленький?", longest: "Где самая длинная гусеница?", shortest: "Где самая короткая гусеница?",
+    dotsQ: "Сколько точек?", dotsFind: "Где столько точек:" },
   de: { title: "Leo lernt", hi: "Hallo! Ich bin Leo. Was spielen wir?", count: "Wie viele?", colors: "Farben", shapes: "Formen", more: "Wo mehr?", memory: "Paare",
     odd: "Was passt nicht?", letters: "Buchstaben", parents: "Für Eltern", howMany: "Wie viele sind hier", find: "Finde", where: "Wo ist", isMore: "Wo sind mehr?",
     findPair: "Finde die Paare!", oddQ: "Was passt nicht dazu?", letterQ: "Was beginnt mit", great: "Super!", again: "Nochmal", menu: "Menü",
@@ -75,7 +99,11 @@ const T = {
     parentNote: "Keine Werbung, keine Käufe. Nichts wird ins Internet gesendet. Nach dem Spiel gibt es eine kleine Aufgabe im echten Leben — macht sie zusammen.",
     reset: "Sterne zurücksetzen", sound: "Sprachausgabe", howOld: "Wie alt bist du?", g12: "1–2 Jahre", g23: "2–3 Jahre", g34: "3–4 Jahre", g46: "4–6 Jahre", sounds: "Wer ist das?", tapAny: "Tippe auf ein Tier!", small: "2–3 Jahre", big: "3–5 Jahre", find2: "Zeig mal", match: "Gleiche Farbe",
     sameColor: "Finde die gleiche Farbe!", count3: "Eins, zwei, drei", size: "Groß und klein", findBig: "Wo ist das große?", findSmall: "Wo ist das kleine?",
-    where: "Wo ist die Katze?", add: "Plus", addQ: "Wie viele sind es zusammen?", group: "Gruppe", tapCount: "Tippe und zähle!" },
+    where: "Wo ist die Katze?", add: "Plus", addQ: "Wie viele sind es zusammen?", group: "Gruppe", tapCount: "Tippe und zähle!",
+    hide: "Versteckt", race: "Wer ist Erster?", dots: "Punkte", shapes3d: "3D-Formen", order: "Vergleiche", trace: "Zahlen schreiben", spot: "Formen im Bild",
+    openAll: "Dreh alle Blätter um!", winner: "Wer ist", start: "Fang beim grünen Punkt an", write: "Schreib die Zahl", erase: "Löschen",
+    sortQ: "Tippe vom kleinsten zum größten!", biggest: "Wo ist das größte?", smallest: "Wo ist das kleinste?", longest: "Wo ist die längste Raupe?", shortest: "Wo ist die kürzeste Raupe?",
+    dotsQ: "Wie viele Punkte?", dotsFind: "Wo sind so viele Punkte:" },
 };
 const t = (k) => T[lang][k];
 let voiceOn = LS.get("voice", true);
@@ -103,19 +131,23 @@ const LETTERS = { ru: [["А", "🍉", "арбуз"], ["Б", "🍌", "банан"
 LETTERS.de.find(x => x[0] === "U")[1] = "⌚";
 const LIFE = { ru: { count: "Посчитай дома ложки на столе. Сколько их?", colors: "Найди дома 3 вещи красного цвета.", shapes: "Найди дома что-то круглое и что-то квадратное.",
     more: "Разложи конфеты на две кучки. Где больше?", memory: "Покажи маме или папе, какие пары ты нашёл.", odd: "Сложи игрушки: машинки отдельно, животные отдельно.", letters: "Назови 3 вещи дома на эту букву.", find2: "Покажи дома свою любимую игрушку.", match: "Найди дома носки одного цвета.",
-    count3: "Посчитай пальчики на руке: раз, два, три!", size: "Найди дома большую и маленькую ложку.", where: "Спрячь игрушку под стол, потом на стол. Где она?", add: "Возьми 2 ложки и ещё 1. Сколько всего?" },
+    count3: "Посчитай пальчики на руке: раз, два, три!", size: "Найди дома большую и маленькую ложку.", where: "Спрячь игрушку под стол, потом на стол. Где она?", add: "Возьми 2 ложки и ещё 1. Сколько всего?",
+    hide: "Спрячь 3 игрушки под подушками. Пусть мама найдёт и посчитает!", race: "Устройте забег с игрушками: кто первый, второй, третий?", dots: "Брось кубик и хлопни в ладоши столько раз, сколько точек.",
+    shapes3d: "Найди дома мяч (шар) и кубик. Что катится, а что нет?", order: "Поставь 3 чашки от маленькой к большой.", trace: "Нарисуй цифру пальцем на спине у мамы — пусть угадает!", spot: "Найди дома треугольник, круг и прямоугольник." },
   de: { count: "Zähle die Löffel auf dem Tisch. Wie viele sind es?", colors: "Finde zu Hause 3 rote Dinge.", shapes: "Finde etwas Rundes und etwas Eckiges.",
     more: "Teile Süßigkeiten in zwei Haufen. Wo sind mehr?", memory: "Zeig Mama oder Papa, welche Paare du gefunden hast.", odd: "Sortiere Spielzeug: Autos hierhin, Tiere dorthin.", letters: "Nenne 3 Dinge zu Hause mit diesem Buchstaben.", find2: "Zeig dein Lieblingsspielzeug.", match: "Finde zwei Socken mit der gleichen Farbe.",
-    count3: "Zähle deine Finger: eins, zwei, drei!", size: "Finde einen großen und einen kleinen Löffel.", where: "Leg ein Spielzeug unter den Tisch, dann auf den Tisch. Wo ist es?", add: "Nimm 2 Löffel und noch 1. Wie viele sind es?" } };
+    count3: "Zähle deine Finger: eins, zwei, drei!", size: "Finde einen großen und einen kleinen Löffel.", where: "Leg ein Spielzeug unter den Tisch, dann auf den Tisch. Wo ist es?", add: "Nimm 2 Löffel und noch 1. Wie viele sind es?",
+    hide: "Versteck 3 Spielsachen unter Kissen. Mama sucht und zählt!", race: "Macht ein Wettrennen mit Spielzeug: Wer ist Erster, Zweiter, Dritter?", dots: "Würfle und klatsche so oft, wie Punkte da sind.",
+    shapes3d: "Finde einen Ball (Kugel) und einen Würfel. Was rollt, was nicht?", order: "Stell 3 Becher von klein nach groß.", trace: "Mal eine Zahl mit dem Finger auf Mamas Rücken — sie rät!", spot: "Finde zu Hause ein Dreieck, einen Kreis und ein Rechteck." } };
 
 const NAMES = { ru: { "🐱": "котика", "🐶": "собачку", "🐟": "рыбку", "🚗": "машинку", "🍎": "яблоко", "🎈": "шарик", "🐻": "мишку", "🐰": "зайку", "⭐": "звёздочку", "🦆": "уточку" },
   de: { "🐱": "die Katze", "🐶": "den Hund", "🐟": "den Fisch", "🚗": "das Auto", "🍎": "den Apfel", "🎈": "den Ballon", "🐻": "den Bären", "🐰": "den Hasen", "⭐": "den Stern", "🦆": "die Ente" } };
 const GROUPS4 = [["g12", "👶"], ["g23", "🧸"], ["g34", "🚲"], ["g46", "🎒"]];
 const GAMES = {
   g12: [["sounds", "🐮"], ["find2", "👀"]],
-  g23: [["find2", "👀"], ["match", "🎨"], ["shapes", "🔺"], ["count3", "☝️"], ["size", "🐘"], ["where", "🐱"]],
-  g34: [["count", "🔢"], ["colors", "🎨"], ["shapes", "🔺"], ["where", "🐱"], ["more", "⚖️"], ["size", "🐘"], ["memory", "🃏"]],
-  g46: [["count", "🔢"], ["add", "➕"], ["where", "🐱"], ["more", "⚖️"], ["odd", "🤔"], ["memory", "🃏"], ["letters", "🔤"]],
+  g23: [["find2", "👀"], ["match", "🎨"], ["shapes", "🔺"], ["count3", "☝️"], ["size", "🐘"], ["where", "🐱"], ["hide", "🍃"], ["shapes3d", "🧊"]],
+  g34: [["count", "🔢"], ["hide", "🍃"], ["dots", "🎲"], ["race", "🏁"], ["colors", "🎨"], ["shapes", "🔺"], ["shapes3d", "🧊"], ["where", "🐱"], ["order", "🐛"], ["more", "⚖️"], ["memory", "🃏"]],
+  g46: [["trace", "✏️"], ["count", "🔢"], ["dots", "🎲"], ["add", "➕"], ["race", "🏁"], ["shapes3d", "🧊"], ["spot", "🏠"], ["order", "🐛"], ["where", "🐱"], ["more", "⚖️"], ["odd", "🤔"], ["memory", "🃏"], ["letters", "🔤"]],
 };
 const ANIMALS = { ru: [["🐮", "Корова", "Му-у-у"], ["🐶", "Собака", "Гав-гав"], ["🐱", "Кошка", "Мяу"], ["🐑", "Овечка", "Бе-е-е"], ["🐷", "Свинка", "Хрю-хрю"], ["🦆", "Уточка", "Кря-кря"], ["🐸", "Лягушка", "Ква-ква"], ["🐔", "Курочка", "Ко-ко-ко"], ["🐴", "Лошадка", "И-го-го"]],
   de: [["🐮", "Kuh", "Muh"], ["🐶", "Hund", "Wau wau"], ["🐱", "Katze", "Miau"], ["🐑", "Schaf", "Mäh"], ["🐷", "Schwein", "Oink oink"], ["🦆", "Ente", "Quak quak"], ["🐸", "Frosch", "Quak"], ["🐔", "Huhn", "Gack gack"], ["🐴", "Pferd", "Wieher"]] };
@@ -133,6 +165,36 @@ function scene(pos, obj) {
   const front = pos === "in" ? box.replace('<rect x="2" y="74" width="24" height="19" rx="2" fill="#E9B44C"/>', '') + '<rect x="2" y="80" width="24" height="13" rx="2" fill="#E9B44C"/>' : "";
   return `<svg viewBox="-4 0 128 104" width="170" height="140">${floor}${pos === "behind" ? o + table : table}${pos === "in" ? '<rect x="2" y="74" width="24" height="19" rx="2" fill="#D49A2E"/>' + o + front : box}${pos === "behind" || pos === "in" ? "" : o}</svg>`;
 }
+
+/** Dice face (1–6) or a ten-frame (7–10). */
+function dice(n) {
+  if (n > 6) return `<div class="dice ten">${[...Array(10)].map((_, i) => `<u class="${i < n ? "on" : ""}"></u>`).join("")}</div>`;
+  const L = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] }[n];
+  return `<div class="dice">${[...Array(9)].map((_, i) => `<u class="${L.includes(i) ? "on" : ""}"></u>`).join("")}</div>`;
+}
+/** 3D solids (CSS cube, shaded ball, SVG cylinder/cone) and flat 2D shapes for comparison. */
+function solid(k, c) {
+  if (k === "cube") { const f = ["rotateY(0)", "rotateY(90deg)", "rotateY(180deg)", "rotateY(-90deg)", "rotateX(90deg)", "rotateX(-90deg)"], sh = [0, .18, .3, .1, -.15, .4];
+    return `<div class="p3"><div class="cube">${f.map((r, i) => `<i style="transform:${r} translateZ(30px);background:${c};filter:brightness(${1 - sh[i]})"></i>`).join("")}</div></div>`; }
+  if (k === "ball") return `<div class="p3"><div class="ball" style="background:radial-gradient(circle at 32% 30%,#fff 0 8%,${c} 38%,#0006 100%)"></div></div>`;
+  const g = `<defs><linearGradient id="g${k}" x1="0" x2="1"><stop offset="0" stop-color="${c}" stop-opacity=".75"/><stop offset=".45" stop-color="${c}"/><stop offset="1" stop-color="#333"/></linearGradient></defs>`;
+  if (k === "cyl") return `<svg class="shape" viewBox="0 0 100 100">${g}<path d="M22 22 V80 A28 9 0 0 0 78 80 V22Z" fill="url(#g${k})"/><ellipse cx="50" cy="22" rx="28" ry="9" fill="${c}" style="filter:brightness(1.25)"/></svg>`;
+  if (k === "cone") return `<svg class="shape" viewBox="0 0 100 100">${g}<path d="M50 8 L80 82 A30 9 0 0 1 20 82Z" fill="url(#g${k})"/></svg>`;
+  return `<svg class="shape" viewBox="0 0 100 100" fill="${c}">${SVG[k]}</svg>`;
+}
+/** Pictures built from shapes: [kind, svg]. */
+const PICTURES = [
+  [["square", '<rect x="30" y="48" width="40" height="40" fill="#FFB86B"/>'], ["triangle", '<polygon points="24,48 50,24 76,48" fill="#E05A5A"/>'], ["rect", '<rect x="45" y="68" width="10" height="20" fill="#8B5A2B"/>'],
+   ["square", '<rect x="34" y="54" width="9" height="9" fill="#7EC8F2"/>'], ["square", '<rect x="57" y="54" width="9" height="9" fill="#7EC8F2"/>'], ["circle", '<circle cx="86" cy="14" r="8" fill="#FFD23F"/>'],
+   ["triangle", '<polygon points="4,74 13,56 22,74" fill="#2EBD6B"/>'], ["triangle", '<polygon points="6,62 13,46 20,62" fill="#2EBD6B"/>'], ["rect", '<rect x="11" y="74" width="4" height="14" fill="#8B5A2B"/>']],
+  [["rect", '<rect x="40" y="30" width="20" height="46" fill="#B8C4D6"/>'], ["triangle", '<polygon points="40,30 50,10 60,30" fill="#E05A5A"/>'], ["circle", '<circle cx="50" cy="42" r="5" fill="#7EC8F2"/>'],
+   ["circle", '<circle cx="50" cy="58" r="5" fill="#7EC8F2"/>'], ["triangle", '<polygon points="40,62 28,80 40,76" fill="#4D96FF"/>'], ["triangle", '<polygon points="60,62 72,80 60,76" fill="#4D96FF"/>'],
+   ["triangle", '<polygon points="44,76 50,94 56,76" fill="#FF9F1C"/>'], ["circle", '<circle cx="16" cy="18" r="3" fill="#FFD23F"/>'], ["circle", '<circle cx="84" cy="30" r="3" fill="#FFD23F"/>']],
+  [["square", '<rect x="35" y="14" width="30" height="26" fill="#9FD6C2"/>'], ["circle", '<circle cx="44" cy="26" r="4" fill="#2B2B3A"/>'], ["circle", '<circle cx="56" cy="26" r="4" fill="#2B2B3A"/>'],
+   ["circle", '<circle cx="50" cy="7" r="4" fill="#E05A5A"/>'], ["rect", '<rect x="30" y="43" width="40" height="32" fill="#4D96FF"/>'], ["rect", '<rect x="16" y="45" width="12" height="26" fill="#9FD6C2"/>'],
+   ["rect", '<rect x="72" y="45" width="12" height="26" fill="#9FD6C2"/>'], ["square", '<rect x="32" y="78" width="14" height="14" fill="#2B2B3A"/>'], ["square", '<rect x="54" y="78" width="14" height="14" fill="#2B2B3A"/>'],
+   ["triangle", '<polygon points="44,50 50,62 56,50" fill="#FFD23F"/>']],
+];
 
 // ---- screens ----
 function header(title, back) {
@@ -176,7 +238,7 @@ function sounds() {
 
 /** One game = 6 rounds; each round builds a question with options. */
 function play(kind) {
-  let round = 0; const total = group === "g12" || group === "g23" ? 4 : 6; let mistakes = 0;
+  let round = 0; const total = ({ trace: 4, hide: 3, race: 4, spot: 4 })[kind] || (group === "g12" || group === "g23" ? 4 : 6); let mistakes = 0;
   const next = () => {
     if (tooLong()) return menu();
     if (round >= total) return finish(kind, mistakes);
@@ -265,6 +327,94 @@ function build(kind) {
     const L = shuffle(LETTERS[lang]); const right = L[0]; const wrong = L.filter(x => x[0] !== right[0]).slice(0, 2);
     return { text: `${t("letterQ")} «${right[0]}»?`, say: `${t("letterQ")} ${right[0]}?`, show: el("div", "show", `<span style="font-size:110px;font-weight:900;color:var(--g)">${right[0]}</span>`),
       options: shuffle([right, ...wrong]).map(x => ({ html: x[1], ok: x === right })) };
+  }
+  // ---- games inspired by a picture book (own content, own drawings) ----
+  if (kind === "hide") {
+    const H = { ru: [["🐰", "зайчиков"], ["🐞", "божьих коровок"], ["🐸", "лягушек"], ["🐌", "улиток"], ["🐭", "мышек"], ["🦔", "ёжиков"]],
+      de: [["🐰", "Hasen"], ["🐞", "Marienkäfer"], ["🐸", "Frösche"], ["🐌", "Schnecken"], ["🐭", "Mäuse"], ["🦔", "Igel"]] }[lang];
+    const [a, b] = shuffle(H); const cards = tiny ? 4 : 6, n = 1 + rnd(tiny ? 3 : 4);
+    const other = tiny ? 0 : rnd(cards - n + 1);
+    const faces = shuffle([...Array(n).fill(a[0]), ...Array(other).fill(b[0]), ...Array(cards - n - other).fill("🍄")]);
+    const q = lang === "ru" ? `Сколько ${a[1]} спряталось?` : `Wie viele ${a[1]} verstecken sich?`;
+    return { text: t("openAll") + " " + q, custom: (win) => {
+      const wrap = el("div", "stage"), box = el("div", "opts"); let opened = 0;
+      faces.forEach(f => { const c = el("button", "flip", `<div class="in"><div class="f">🍃</div><div class="b">${f}</div></div>`);
+        c.onclick = () => { if (c.classList.contains("open")) return; c.classList.add("open"); if (f === a[0]) say(NUM[lang][faces.filter((x, i) => x === a[0] && box.children[i].classList.contains("open")).length]);
+          if (++opened === cards) setTimeout(() => { say(q); wrap.append(choice()); }, 500); };
+        box.append(c); });
+      const choice = () => { const o = el("div", "opts"); const set = new Set([n]); while (set.size < 3) set.add(rnd(cards + 1));
+        shuffle([...set]).forEach(v => { const bt = el("button", "opt", v); bt.onclick = () => { if (v === n) { bt.classList.add("ok"); say(t("great")); win(); } else { bt.classList.add("no"); say(t("tryAgain")); setTimeout(() => bt.classList.remove("no"), 400); } }; o.append(bt); });
+        return o; };
+      wrap.append(box); return wrap;
+    } };
+  }
+  if (kind === "race") {
+    const n = hard ? 5 : 3, who = shuffle(["🐢", "🐇", "🐌", "🐎", "🐕", "🐈", "🐖", "🦆", "🐓", "🐿️"]).slice(0, n);
+    const rank = shuffle([...Array(n).keys()].map(i => i + 1)); const ask = 1 + rnd(n);
+    const ORD = { ru: ["", "первым", "вторым", "третьим", "четвёртым", "пятым"], de: ["", "Erster", "Zweiter", "Dritter", "Vierter", "Fünfter"] }[lang];
+    const show = el("div", "show"); show.style.display = "block"; show.style.padding = "10px 14px";
+    const spans = who.map((w, i) => { const l = el("div", "lane"); const s = el("span", null, `<i>${w}</i>`); l.append(s); show.append(l); return [s, rank[i]]; });
+    setTimeout(() => spans.forEach(([s, r]) => { s.style.left = `calc(${100 - (r - 1) * (60 / n)}% - 58px)`; s.parentElement.append(el("b", null, r + ".")); }), 120);
+    const text = lang === "ru" ? `${t("winner")} ${ORD[ask]}?` : `${t("winner")} ${ORD[ask]}?`;
+    return { text, show, options: shuffle(who.map((w, i) => ({ html: `<span style="display:inline-block;transform:scaleX(-1)">${w}</span>`, ok: rank[i] === ask }))) };
+  }
+  if (kind === "dots") {
+    const max = hard ? 10 : 6, n = 1 + rnd(max);
+    const set = new Set([n]); while (set.size < 3) set.add(1 + rnd(max)); const vals = shuffle([...set]);
+    if (Math.random() < 0.5) return { text: t("dotsQ"), show: el("div", "show", dice(n)), options: vals.map(v => ({ html: v, ok: v === n })) };
+    return { text: `${t("dotsFind")} ${n}?`, say: `${t("dotsFind")} ${NUM[lang][n]}?`, show: el("div", "show", `<span style="font-size:96px;font-weight:900;color:var(--g)">${n}</span>`),
+      options: vals.map(v => ({ html: dice(v), ok: v === n, style: "padding:6px;background:#F3EEE4" })) };
+  }
+  if (kind === "shapes3d") {
+    const all = { ru: [["ball", "шар"], ["cube", "кубик"], ["cyl", "цилиндр"], ["cone", "конус"], ["circle", "круг"], ["square", "квадрат"]],
+      de: [["ball", "die Kugel"], ["cube", "den Würfel"], ["cyl", "den Zylinder"], ["cone", "den Kegel"], ["circle", "den Kreis"], ["square", "das Quadrat"]] }[lang];
+    let pool = tiny ? all.slice(0, 2) : hard ? all : all.slice(0, 4);
+    if (hard && Math.random() < 0.6) { const pair = pick([["ball", "circle"], ["cube", "square"]]); pool = shuffle(all.filter(x => pair.includes(x[0]))).concat(shuffle(all.filter(x => !pair.includes(x[0]))).slice(0, 1)); }
+    const opts = shuffle(pool).slice(0, tiny ? 2 : 3), right = pick(opts), col = pick(["#FF6B6B", "#4D96FF", "#2EBD6B", "#FF9F1C", "#9B5DE5"]);
+    return { text: `${t("find")} ${right[1]}!`, options: opts.map(s => ({ html: solid(s[0], col), ok: s === right, style: "padding:4px" })) };
+  }
+  if (kind === "order") {
+    if (hard) {
+      const thing = pick(["🐘", "🐻", "🍎", "🚗", "🐟", "🌳", "🏠"]), sizes = [28, 44, 62, 84];
+      return { text: t("sortQ"), custom: (win) => { const box = el("div", "opts"); let nextI = 0;
+        shuffle(sizes.map((z, i) => [z, i])).forEach(([z, i]) => { const b = el("button", "opt", `<span style="font-size:${z}px">${thing}</span>`); b.style.minWidth = "110px"; b.style.minHeight = "110px";
+          b.onclick = () => { if (b.dataset.d) return; if (i === nextI) { b.dataset.d = 1; b.classList.add("ok"); b.insertAdjacentHTML("beforeend", `<div style="font-size:20px">${i + 1}</div>`); say(NUM[lang][i + 1]); if (++nextI === sizes.length) win(); }
+            else { b.classList.add("no"); say(t("tryAgain")); setTimeout(() => b.classList.remove("no"), 400); } }; box.append(b); });
+        return box; } };
+    }
+    if (Math.random() < 0.5) {
+      const long = Math.random() < 0.5, lens = [2, 4, 6];
+      return { text: long ? t("longest") : t("shortest"), options: shuffle(lens).map(l => ({ html: `<div class="cat">${"<u></u>".repeat(l)}<span style="font-size:34px;margin-left:-2px">🐛</span></div>`, ok: l === (long ? 6 : 2), style: "font-size:0" })) };
+    }
+    const big = Math.random() < 0.5, thing = pick(["🐘", "🐻", "🍎", "🚗", "🐟", "🌳"]), sizes = [30, 54, 84];
+    return { text: big ? t("biggest") : t("smallest"), options: shuffle(sizes).map(z => ({ html: `<span style="font-size:${z}px">${thing}</span>`, ok: z === (big ? 84 : 30) })) };
+  }
+  if (kind === "spot") {
+    const pic = pick(PICTURES), kinds = [...new Set(pic.map(x => x[0]))], k = pick(kinds), n = pic.filter(x => x[0] === k).length;
+    const W = { ru: { triangle: "треугольников", circle: "кругов", square: "квадратов", rect: "прямоугольников" }, de: { triangle: "Dreiecke", circle: "Kreise", square: "Quadrate", rect: "Rechtecke" } }[lang];
+    const show = el("div", "show", `<svg viewBox="0 0 100 100" width="250" height="250">${pic.map(x => x[1]).join("")}</svg>`);
+    const set = new Set([n]); while (set.size < 3) set.add(1 + rnd(6));
+    return { text: lang === "ru" ? `Сколько здесь ${W[k]}?` : `Wie viele ${W[k]} siehst du?`, show, options: shuffle([...set]).map(v => ({ html: v, ok: v === n })) };
+  }
+  if (kind === "trace") {
+    const d = rnd(10);
+    return { text: `${t("write")} ${d}! ${t("start")}.`, say: `${t("write")} ${lang === "ru" ? ["ноль", ...NUM.ru.slice(1)][d] : ["null", ...NUM.de.slice(1)][d]}. ${t("start")}.`, custom: (win) => {
+      const S = 300, wrap = el("div", "stage"), cv = el("canvas", "tr"); cv.width = S; cv.height = S; const x = cv.getContext("2d");
+      const m = document.createElement("canvas"); m.width = S; m.height = S; const mx = m.getContext("2d");
+      mx.font = "900 270px Nunito, ui-rounded, system-ui, sans-serif"; mx.textAlign = "center"; mx.textBaseline = "middle"; mx.fillText(d, S / 2, S / 2 + 12);
+      const px = mx.getImageData(0, 0, S, S).data, pts = [];
+      for (let yy = 0; yy < S; yy += 9) for (let xx = 0; xx < S; xx += 9) if (px[(yy * S + xx) * 4 + 3] > 128) pts.push([xx, yy, false]);
+      const base = () => { x.clearRect(0, 0, S, S); x.globalAlpha = 1; x.drawImage(m, 0, 0); x.globalCompositeOperation = "source-in"; x.fillStyle = "#EFE7D8"; x.fillRect(0, 0, S, S); x.globalCompositeOperation = "source-over";
+        const s0 = pts[0]; if (s0) { x.fillStyle = "#2EBD6B"; x.beginPath(); x.arc(s0[0], s0[1] + 6, 14, 0, 7); x.fill(); } };
+      base(); let last = null, done = false, inside = 0, outside = 0;
+      const pos = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * S / r.width, (e.clientY - r.top) * S / r.height]; };
+      const mark = ([a, b]) => { let near = false; pts.forEach(p => { const d = (p[0] - a) ** 2 + (p[1] - b) ** 2; if (d < 30 * 30) near = true; if (!p[2] && d < 22 * 22) p[2] = true; }); near ? inside++ : outside++; };
+      cv.onpointerdown = (e) => { cv.setPointerCapture(e.pointerId); last = pos(e); mark(last); };
+      cv.onpointermove = (e) => { if (!last || done) return; const p = pos(e); x.strokeStyle = "#4D96FF"; x.lineWidth = 26; x.lineCap = "round"; x.beginPath(); x.moveTo(...last); x.lineTo(...p); x.stroke(); last = p; mark(p); };
+      cv.onpointerup = () => { last = null; if (done) return; if (pts.filter(p => p[2]).length / pts.length > 0.8 && outside < inside * 0.35) { done = true; say(t("great")); win(); } };
+      const er = el("button", "pill", "🧽 " + t("erase")); er.onclick = () => { pts.forEach(p => p[2] = false); inside = outside = 0; base(); };
+      wrap.append(cv, er); return wrap;
+    } };
   }
   // memory
   const pairs = hard ? 6 : 4; const faces = shuffle(THINGS).slice(0, pairs);
