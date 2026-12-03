@@ -411,7 +411,7 @@ function renderPayments(out) {
 
   // dup warning
   const seen = {}, dups = [];
-  ps.forEach(p => { const k = p.contractId + "|" + p.date + "|" + p.amount; if (seen[k]) dups.push(p); else seen[k] = p; });
+  ps.forEach(p => { if (/^b/.test(p.id)) return; /* bank import: every row is a real booking */ const k = p.contractId + "|" + p.date + "|" + p.amount; if (seen[k]) dups.push(p); else seen[k] = p; });
   if (dups.length) {
     const w = el("div", "card warn"); const byId0 = Object.fromEntries(cs.map(c => [c.id, c]));
     w.append(el("strong", null, "Похоже на двойные записи (" + dups.length + ")"));
