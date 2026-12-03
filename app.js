@@ -394,12 +394,13 @@ const AREA_HINT = { "Разовое": "крупные разовые траты 
 const CAT_AREA = { "Электричество": "Дом", "Газ": "Дом", "Вода": "Дом", "Мусор": "Дом", "Интернет": "Дом", "Дом и ремонт": "Дом", "Камин": "Дом",
   "Топливо": "Машина", "Авто": "Машина", "Кредит": "Кредиты", "Переводы": "Переводы" };
 const areaOf = (c) => c.area || CAT_AREA[c.category] || "Семья";
-/** The last 12 full months, as yyyy-mm-dd bounds. */
-function last12() { const t = new Date(); const to = new Date(t.getFullYear(), t.getMonth(), 0), from = new Date(t.getFullYear() - 1, t.getMonth(), 1);
+const AVG_MONTHS = 3;
+/** The last AVG_MONTHS full months, as yyyy-mm-dd bounds. */
+function lastN() { const t = new Date(); const to = new Date(t.getFullYear(), t.getMonth(), 0), from = new Date(t.getFullYear(), t.getMonth() - AVG_MONTHS, 1);
   const f = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); return [f(from), f(to)]; }
 function payStats(cs, ps) {
-  const [F, T] = last12(); const avg = {};
-  ps.forEach(p => { if (p.date >= F && p.date <= T) avg[p.contractId] = (avg[p.contractId] || 0) + p.amount / 12; });
+  const [F, T] = lastN(); const avg = {};
+  ps.forEach(p => { if (p.date >= F && p.date <= T) avg[p.contractId] = (avg[p.contractId] || 0) + p.amount / AVG_MONTHS; });
   const sum = (list) => { const r = { m: 0, q: 0, h: 0, y: 0, v: 0 };
     list.filter(c => c.active !== false).forEach(c => { const iv = c.interval || 0, a = c.amount || 0;
       if (iv === 1) r.m += a; else if (iv === 3) r.q += a; else if (iv === 6) r.h += a; else if (iv === 12) r.y += a; else r.v += avg[c.id] || 0; });
@@ -418,7 +419,7 @@ function renderPayments(out) {
   const tile = (label, val, sub) => { const t = el("div", "tile"); t.append(el("div", "muted small", label), el("div", "tv", val)); if (sub) t.append(el("div", "muted small", sub)); tiles.append(t); };
   tile("Ежемесячные платежи", eur(T.m), "договоры и кредиты");
   tile("Ежеквартальные", eur(T.q), "≈ " + eur(T.q / 3) + " в месяц");
-  tile("Жизнь, в среднем", eur(T.v), "продукты, топливо, карта… за 12 мес");
+  tile("Жизнь, в среднем", eur(T.v), "продукты, топливо, карта… за " + AVG_MONTHS + " мес");
   top.append(tiles);
   if (T.y || T.h) top.append(el("div", "muted small", "Не входит: годовые платежи (страховки, налог на машину…) — " + eur(T.y + T.h * 2) + " в год."));
   const bars = el("div", "bars"); const al = COUNTED.map(a => [a, st.sum(cs.filter(c => areaOf(c) === a)).total]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
@@ -521,7 +522,7 @@ function renderPayments(out) {
       out.append(h);
       out.append(el("div", "muted small areasub", AREA_HINT[ar] || parts.join(" · ")));
       const b = el("div", "list"); active.sort(byWeight).forEach(c => b.append(rowOf(c, true))); if (active.length) out.append(b);
-      if (old.length) { const d = el("details", "older"); d.append(el("summary", "muted small", "ещё " + old.length + " без трат за последние 12 мес"));
+      if (old.length) { const d = el("details", "older"); d.append(el("summary", "muted small", "ещё " + old.length + " без трат за последние " + AVG_MONTHS + " мес"));
         const l2 = el("div", "list"); old.sort((a, b) => a.name.localeCompare(b.name)).forEach(c => l2.append(rowOf(c, true))); d.append(l2); out.append(d); }
     });
   } else if (payView === "groups") {
