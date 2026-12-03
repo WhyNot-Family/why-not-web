@@ -384,58 +384,157 @@ function parseEur(v) { v = String(v || "").trim().replace(/\s|€/g, ""); if (!v
 const INTERVALS = [[0, "Разово / нерегулярно"], [1, "Ежемесячно"], [3, "Ежеквартально"], [6, "Раз в полгода"], [12, "Ежегодно"]];
 const DEFAULT_GROUPS = ["Электричество", "Газ", "Интернет", "Телефон", "Вода", "Мусор", "Налоги", "Страховка", "Подписка", "Прочее"];
 function groupsOf(d) { return [...new Set([...DEFAULT_GROUPS, ...live(d.contracts).map(c => c.category).filter(Boolean)])]; }
+let payView = LS.get("whynot.payView") || "groups", paySearch = "";
+const perMonth = (c) => c.active !== false && (c.interval || 0) > 0 && c.amount != null ? c.amount / c.interval : 0;
+const IVL = { 0: "разово", 1: "ежемесячно", 3: "раз в квартал", 6: "раз в полгода", 12: "раз в год" };
 function renderPayments(out) {
   const s = state.payments; if (!s) return missing(out, C.files.payments);
   const cs = live(s.data.contracts), ps = live(s.data.payments);
-  const month = cs.filter(c => c.active !== false && (c.interval || 0) > 0).reduce((a, c) => a + (c.amount || 0) / c.interval, 0);
-  const top = el("div", "card"); top.append(el("div", "big", "В месяц ≈ " + eur(month)), el("div", null, "В квартал ≈ " + eur(month * 3) + " · в год ≈ " + eur(month * 12)));
+  const month = cs.reduce((a, c) => a + perMonth(c), 0);
+  const top = el("div", "card");
+  top.append(el("div", "big", "В месяц ≈ " + eur(month)), el("div", null, "В квартал ≈ " + eur(month * 3) + " · в год ≈ " + eur(month * 12)));
+  // breakdown by group (per month)
+  const gm = {}; cs.forEach(c => { const v = perMonth(c); if (v) gm[c.category || "Прочее"] = (gm[c.category || "Прочее"] || 0) + v; });
+  const gl = Object.entries(gm).sort((a, b) => b[1] - a[1]);
+  if (gl.length > 1) {
+    const bars = el("div", "bars");
+    gl.forEach(([g, v]) => {
+      const r = el("div", "bar"); r.append(el("span", "bl", g), el("span", "bt"), el("span", "amt small", eur(v) + "/мес"));
+      r.children[1].append(el("i")); r.children[1].firstChild.style.width = Math.max(2, v / gl[0][1] * 100) + "%";
+      r.onclick = () => { payView = "groups"; paySearch = g; render(); }; bars.append(r);
+    });
+    top.append(bars);
+  }
   const miss = cs.filter(c => c.active !== false && (c.interval || 0) > 0 && c.amount == null).length;
-  if (miss) top.append(el("div", "small amt missing", "У " + miss + " договоров не указана сумма."));
-  top.append(el("div", "muted small", "Нажми на договор, чтобы вписать сумму и внести прошлые списания из банка. «+ Запись» — новый договор или разовая трата."));
+  if (miss) top.append(el("div", "small amt missing", "У " + miss + " записей не указана сумма."));
   out.append(top);
 
-  // yearly totals by group
-  const byId = Object.fromEntries(cs.map(c => [c.id, c]));
-  const years = {};
-  ps.forEach(p => { const y = p.date.slice(0, 4), g = (byId[p.contractId] || {}).category || "?"; ((years[y] ??= {})[g] = (years[y][g] || 0) + p.amount); });
-  const ys = Object.keys(years).sort().reverse();
-  if (ys.length) {
-    const h = el("div", "group"); h.append(el("h3", null, "Внесённые суммы по годам")); out.append(h);
-    const box = el("div", "list");
-    ys.forEach(y => {
-      const gs = Object.entries(years[y]).sort((a, b) => b[1] - a[1]);
-      const r = el("div", "row"); const g = el("div", "grow"); g.append(el("strong", null, y));
-      const ul = el("div", "muted small"); ul.textContent = gs.map(([k, v]) => k + ": " + eur(v)).join(" · "); g.append(ul);
-      r.append(g, el("span", "amt", eur(gs.reduce((a, x) => a + x[1], 0)))); box.append(r);
+  // dup warning
+  const seen = {}, dups = [];
+  ps.forEach(p => { const k = p.contractId + "|" + p.date + "|" + p.amount; if (seen[k]) dups.push(p); else seen[k] = p; });
+  if (dups.length) {
+    const w = el("div", "card warn"); const byId0 = Object.fromEntries(cs.map(c => [c.id, c]));
+    w.append(el("strong", null, "Похоже на двойные записи (" + dups.length + ")"));
+    dups.forEach(p => {
+      const r = el("div", "row"); r.append(el("div", "grow", ((byId0[p.contractId] || {}).name || "?") + " · " + fmt(p.date) + " · " + eur(p.amount)));
+      const b = el("button", "btn", "Убрать лишнюю"); b.onclick = () => mutate("payments", dd => { const q = dd.payments.find(y => y.id === p.id); q.deleted = true; touch(q); });
+      r.append(b); w.append(r);
     });
-    out.append(box);
+    out.append(w);
   }
 
-  INTERVALS.slice(1).concat([INTERVALS[0]]).forEach(([iv, title]) => {
-    const list = cs.filter(c => iv === 0 ? ![1, 3, 6, 12].includes(c.interval) : c.interval === iv).sort((a, b) => a.name.localeCompare(b.name));
-    if (!list.length) return;
-    const h = el("div", "group"); h.append(el("h3", null, title)); out.append(h);
-    const b = el("div", "list");
-    list.forEach(c => {
-      const r = el("div", "row"); const gg = el("div", "grow"); gg.append(el("div", null, c.name + (c.active === false ? " (неактивен)" : "")));
-      const n = ps.filter(p => p.contractId === c.id).length;
-      const meta = [c.category || "—"]; if ((c.interval || 0) > 0) meta.push((c.debitDay || 1) + "-го числа"); if (c.end) meta.push("до " + c.end); if (n) meta.push("записей: " + n);
-      gg.append(el("div", "muted small", meta.join(" · "))); if (c.account) gg.append(el("div", "muted small", c.account));
-      gg.onclick = () => editContract(c);
-      r.append(gg, el("span", "amt" + (c.amount == null && (c.interval || 0) > 0 ? " missing" : ""), eur(c.amount))); b.append(r);
-    });
-    out.append(b);
+  // toolbar: views + search
+  const tabs = el("div", "tabs");
+  [["groups", "По группам"], ["interval", "По периодичности"], ["years", "По годам"]].forEach(([k, l]) => {
+    const b = el("button", "chip" + (payView === k ? " on" : ""), l); b.onclick = () => { payView = k; LS.set("whynot.payView", k); render(); }; tabs.append(b);
   });
+  out.append(tabs);
+  if (payView !== "years") {
+    const q = el("input"); q.type = "text"; q.placeholder = "Поиск: название, группа, номер договора…"; q.value = paySearch; q.className = "search";
+    q.oninput = () => { paySearch = q.value; const pos = q.selectionStart; render(); const n = document.querySelector("input.search"); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
+    out.append(q);
+  }
+
+  const byId = Object.fromEntries(cs.map(c => [c.id, c]));
+  const nameCount = {}; cs.forEach(c => nameCount[c.name] = (nameCount[c.name] || 0) + 1);
+  const qq = paySearch.trim().toLowerCase();
+  const shown = cs.filter(c => !qq || [c.name, c.category, c.account, c.notes].join(" ").toLowerCase().includes(qq));
+
+  const rowOf = (c, showGroup) => {
+    const r = el("div", "row"); const g = el("div", "grow");
+    g.append(el("div", null, c.name + (c.active === false ? " (неактивен)" : "")));
+    const n = ps.filter(p => p.contractId === c.id);
+    const last = n.sort((a, b) => b.date.localeCompare(a.date))[0];
+    const meta = [];
+    if (showGroup) meta.push(c.category || "—");
+    meta.push(IVL[c.interval || 0] || "");
+    if ((c.interval || 0) > 0) meta.push((c.debitDay || 1) + "-го");
+    if (c.end) meta.push("до " + c.end);
+    if (last) meta.push("последняя: " + fmt(last.date) + " " + eur(last.amount));
+    g.append(el("div", "muted small", meta.filter(Boolean).join(" · ")));
+    // same name → show what tells them apart
+    const extra = [c.account, c.notes].filter(Boolean).join(" · ");
+    if (extra) g.append(el("div", "small" + (nameCount[c.name] > 1 ? "" : " muted"), extra));
+    else if (nameCount[c.name] > 1) g.append(el("div", "small amt missing", "Одинаковое название — добавь номер или заметку"));
+    g.onclick = () => editContract(c);
+    const plus = el("button", "iconbtn add", "+"); plus.title = "Внести сумму из банка"; plus.onclick = () => quickAdd(c);
+    r.append(g, el("span", "amt" + (c.amount == null && (c.interval || 0) > 0 ? " missing" : ""), eur(c.amount)), plus);
+    return r;
+  };
+  const section = (title, list, sub) => {
+    if (!list.length) return;
+    const h = el("div", "group"); h.append(el("h3", null, title), el("span", "muted small", sub || "")); out.append(h);
+    const b = el("div", "list"); list.forEach(c => b.append(rowOf(c, payView !== "groups"))); out.append(b);
+  };
+  const byName = (a, b) => a.name.localeCompare(b.name) || String(a.account || "").localeCompare(String(b.account || ""));
+
+  if (payView === "groups") {
+    const gs = {}; shown.forEach(c => (gs[c.category || "Прочее"] ??= []).push(c));
+    Object.entries(gs).sort((a, b) => b[1].reduce((x, c) => x + perMonth(c), 0) - a[1].reduce((x, c) => x + perMonth(c), 0) || a[0].localeCompare(b[0]))
+      .forEach(([g, list]) => { const m = list.reduce((x, c) => x + perMonth(c), 0); section(g, list.sort(byName), (m ? eur(m) + " в месяц · " : "") + list.length + " шт."); });
+  } else if (payView === "interval") {
+    INTERVALS.slice(1).concat([INTERVALS[0]]).forEach(([iv, title]) => {
+      const list = shown.filter(c => iv === 0 ? ![1, 3, 6, 12].includes(c.interval) : c.interval === iv).sort(byName);
+      section(title, list, list.length ? eur(list.reduce((x, c) => x + (c.amount || 0), 0)) : "");
+    });
+  } else {
+    const years = {};
+    ps.forEach(p => { const y = p.date.slice(0, 4), g = (byId[p.contractId] || {}).category || "?"; ((years[y] ??= {})[g] = (years[y][g] || 0) + p.amount); });
+    const ys = Object.keys(years).sort().reverse();
+    if (!ys.length) out.append(el("div", "empty", "Сумм по датам пока нет. Нажми «+» у записи, чтобы внести списание из банка."));
+    ys.forEach(y => {
+      const gs = Object.entries(years[y]).sort((a, b) => b[1] - a[1]);
+      const h = el("div", "group"); h.append(el("h3", null, y), el("span", "amt", eur(gs.reduce((a, x) => a + x[1], 0)))); out.append(h);
+      const box = el("div", "list");
+      gs.forEach(([k, v]) => { const r = el("div", "row"); r.append(el("div", "grow", k), el("span", "amt", eur(v))); box.append(r); });
+      out.append(box);
+    });
+  }
+  if (payView !== "years" && !shown.length) out.append(el("div", "empty", qq ? "Ничего не найдено." : "Записей пока нет — нажми «+ Запись»."));
   fab("+ Запись", () => editContract(null));
 }
 
+/** Is there already the same amount on the same day for this contract? */
+function isDup(cid, date, a) { return live(state.payments.data.payments).some(p => p.contractId === cid && p.date === date && Math.abs(p.amount - a) < 0.005); }
+
+function quickAdd(c) {
+  dialog((body, close) => {
+    body.append(el("h3", null, "Сумма: " + c.name));
+    if (c.account || c.notes) body.append(el("div", "muted small", [c.account, c.notes].filter(Boolean).join(" · ")));
+    const date = el("input"); date.type = "date"; date.value = TODAY;
+    const pa = el("input"); pa.type = "text"; pa.inputMode = "decimal"; pa.value = c.amount != null ? String(c.amount).replace(".", ",") : ""; pa.placeholder = "Сумма, €";
+    const pn = el("input"); pn.type = "text"; pn.placeholder = "Пометка (необязательно)";
+    const warn = el("div", "small amt missing"); warn.hidden = true;
+    body.append(field("Дата списания", date), field("Сумма, €", pa), field("Пометка", pn), warn);
+    const act = el("div", "actions"); const cn = el("button", "btn", "Отмена"); cn.onclick = close;
+    const more = el("button", "btn", "Сохранить и ещё"); const sv = el("button", "btn primary", "Сохранить");
+    let confirmDup = false;
+    const save = async (again) => {
+      const a = parseEur(pa.value);
+      if (!date.value || isNaN(a)) { toast("Укажи дату и сумму"); return; }
+      if (isDup(c.id, date.value, a) && !confirmDup) { warn.textContent = "Такая сумма на эту дату уже внесена. Нажми ещё раз, если это правда второе списание."; warn.hidden = false; confirmDup = true; return; }
+      const rec = touch({ id: "p" + Date.now().toString(36), contractId: c.id, date: date.value, amount: a, pdf: null, note: pn.value.trim(), deleted: false });
+      if (!again) close();
+      await mutate("payments", dd => { dd.payments.push(rec); });
+      if (again) { confirmDup = false; warn.hidden = true; pn.value = ""; let [yy, mm, dd0] = date.value.split("-").map(Number); mm -= (c.interval || 1); while (mm < 1) { mm += 12; yy--; } date.value = yy + "-" + pad(mm) + "-" + pad(Math.min(dd0, new Date(yy, mm, 0).getDate())); pa.focus(); pa.select(); }
+    };
+    more.onclick = () => save(true); sv.onclick = () => save(false);
+    [date, pa, pn].forEach(i => i.addEventListener("input", () => { confirmDup = false; warn.hidden = true; }));
+    pa.addEventListener("keydown", e => { if (e.key === "Enter") save(false); });
+    act.append(cn, more, sv); body.append(act);
+    body.append(el("div", "muted small", "«Сохранить и ещё» — сразу открывает предыдущее списание (на месяц/период раньше), удобно переписывать историю из банка."));
+    setTimeout(() => { pa.focus(); pa.select(); }, 30);
+  });
+}
+
 function editContract(c0) {
-  const isNew = !c0;
+  const isNew = !c0 || !!c0.copyOf;
+  if (c0 && c0.copyOf) { c0 = Object.assign({}, c0); delete c0.copyOf; }
   dialog((body, close) => {
     const d = state.payments.data;
     const c = c0 ? JSON.parse(JSON.stringify(c0)) : { id: "c" + Date.now().toString(36), name: "", category: "", interval: 1, amount: null, debitDay: 1, anchorMonth: 1,
       start: null, end: null, cancelBy: null, account: "", notes: "", active: true, deleted: false };
-    body.append(el("h3", null, isNew ? "Новая запись" : c.name));
+    body.append(el("h3", null, isNew ? (c.name ? "Копия: " + c.name : "Новая запись") : c.name));
     const inp = (v) => { const i = el("input"); i.type = "text"; i.value = v ?? ""; return i; };
     const name = inp(c.name), grp = inp(c.category), amt = inp(c.amount != null ? String(c.amount).replace(".", ",") : ""), day = inp(c.debitDay || 1);
     const dl = el("datalist"); dl.id = "groups"; groupsOf(d).forEach(g => { const o = el("option"); o.value = g; dl.append(o); }); grp.setAttribute("list", "groups");
@@ -446,7 +545,10 @@ function editContract(c0) {
     const act = el("div", "actions");
     if (!isNew) { const del = el("button", "btn danger", "Удалить"); let armed = false;
       del.onclick = () => { if (!armed) { armed = true; del.textContent = "Точно удалить?"; return; } close(); mutate("payments", dd => { const x = dd.contracts.find(y => y.id === c.id); x.deleted = true; touch(x); }); };
-      act.append(del); }
+      act.append(del);
+      const cp = el("button", "btn", "Копия"); cp.title = "Новая запись с теми же данными (например, второй кредит)";
+      cp.onclick = () => { close(); editContract(Object.assign({}, c, { id: "c" + Date.now().toString(36), account: "", copyOf: true })); };
+      act.append(cp); }
     const cn = el("button", "btn", "Отмена"); cn.onclick = close;
     const sv = el("button", "btn primary", "Сохранить");
     sv.onclick = () => {
@@ -487,6 +589,8 @@ function editContract(c0) {
       add.onclick = async () => {
         const a = parseEur(pa.value || amt.value);
         if (!date.value || isNaN(a)) { toast("Укажи дату и сумму"); return; }
+        if (isDup(c.id, date.value, a) && !add.dataset.ok) { add.dataset.ok = 1; add.textContent = "Уже есть — точно ещё раз?"; return; }
+        delete add.dataset.ok; add.textContent = "+ Добавить";
         const rec = touch({ id: "p" + Date.now().toString(36), contractId: c.id, date: date.value, amount: a, pdf: null, note: pn.value.trim(), deleted: false });
         pa.value = ""; pn.value = "";
         await mutate("payments", dd => { dd.payments.push(rec); });
