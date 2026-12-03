@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Why Not</title>
 <meta name="theme-color" content="#1f6b52">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='50' fill='%231f6b52'/><path d='M50 22a16 16 0 1 1-.01 0zM50 30a8 8 0 1 0 .01 0zM38 48l12 24 12-24z' fill='white'/></svg>">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg"><circle cx='50' cy='50' r='50' fill='%231f6b52'/><path d='M50 22a16 16 0 1 1-.01 0zM50 30a8 8 0 1 0 .01 0zM38 48l12 24 12-24z' fill='white'/></svg>">
+<link rel="stylesheet" href="style.css?v=11">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
 </head>
 <body>
 <div id="login" class="login" hidden>
-  <div class="logo">●</div>
+  <img src="icon.svg" alt="Why Not" style="width:72px;height:72px;border-radius:18px">
   <h1>Why Not</h1>
   <p id="loginText">Войди тем же Google-аккаунтом, что и в приложении на телефоне.</p>
   <button id="loginBtn" class="btn primary big">Войти через Google</button>
@@ -23,7 +23,7 @@
 
 <div id="app" class="app" hidden>
   <aside id="nav" class="nav">
-    <div class="brand"><span class="dot"></span> Why Not</div>
+    <div class="brand"><img src="icon.svg" alt="" class="logo-img"> Why Not</div>
     <button data-sec="tasks" class="navi">✅ Мои задачи</button>
     <button data-sec="notes" class="navi">📝 Заметки</button>
     <button data-sec="payments" class="navi">💶 Финансы</button>
@@ -46,7 +46,7 @@
 </div>
 <div id="dlg" class="dlgwrap" hidden><div class="dlg" id="dlgBody"></div></div>
 <div id="toast" class="toast" hidden></div>
-<script src="config.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="config.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

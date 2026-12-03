@@ -102,3 +102,5 @@ details.insights summary::before{content:"▸ ";color:var(--accent)}details.insi
   main{padding:12px 12px 90px}
   .fab{right:16px;bottom:16px}
 }
+
+.logo-img{width:28px;height:28px;border-radius:8px}
