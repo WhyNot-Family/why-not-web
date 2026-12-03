@@ -206,6 +206,8 @@ function header(title, back) {
 }
 function leo(text) { const w = el("div", "leo"); w.append(el("img", null)); w.firstChild.src = "../icon.svg"; w.firstChild.alt = "Лео"; w.append(el("div", "bubble", text)); return w; }
 
+/** Android back button: from a game or the parents page → menu; on the menu → "menu" (the app shows how to leave). */
+window.goBack = () => { if (!document.querySelector("#app .top .round")) return "menu"; menu(); return "ok"; };
 function menu() {
   const app = $("#app"); app.replaceChildren(header(t("title")));
   if (tooLong()) { app.append(leo(t("rest"))); say(t("rest")); return; }
