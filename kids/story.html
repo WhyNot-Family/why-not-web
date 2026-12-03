@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Звёзды для Лео</title>
+<link rel="icon" href="../icon.svg">
+<style>
+:root{--ink:#2B2B3A;--g:#2E9472;--y:#FFC93C;--card:#fff;font-family:"Nunito",ui-rounded,system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#BDE6FF;color:var(--ink);user-select:none;touch-action:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;top:max(10px,env(safe-area-inset-top));left:10px;right:10px;display:flex;justify-content:space-between;pointer-events:none;z-index:5}
+.hud button{pointer-events:auto}
+.rb{width:clamp(52px,7vh,72px);height:clamp(52px,7vh,72px);border-radius:50%;background:#fffd;font-size:clamp(24px,3.4vh,34px);box-shadow:0 4px 0 #0002}
+.rb.y{background:var(--y)}
+.stars{background:#fffd;border-radius:999px;padding:0 16px;display:flex;align-items:center;font-weight:900;font-size:clamp(20px,3vh,30px);box-shadow:0 4px 0 #0002}
+.talk{position:fixed;left:10px;right:10px;bottom:max(12px,env(safe-area-inset-bottom));display:none;align-items:flex-end;gap:10px;z-index:5;pointer-events:none}
+.talk.on{display:flex}
+.talk .who{font-size:clamp(40px,6vh,64px);line-height:1}
+.talk .txt{flex:1;background:#fff;border-radius:24px;padding:14px 18px;font-weight:800;font-size:clamp(20px,3vh,32px);box-shadow:0 5px 0 #0002;animation:pop .25s}
+@keyframes pop{from{transform:scale(.9);opacity:.4}}
+.panel{position:fixed;left:0;right:0;bottom:0;background:#fffe;border-radius:28px 28px 0 0;padding:14px 16px max(16px,env(safe-area-inset-bottom));z-index:6;display:grid;gap:10px;box-shadow:0 -6px 20px #0002;max-height:55vh;overflow:auto}
+.panel h2{margin:0;font-size:clamp(20px,3vh,28px)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.sw{width:clamp(46px,6.5vh,64px);height:clamp(46px,6.5vh,64px);border-radius:50%;box-shadow:0 3px 0 #0002;border:4px solid #fff}
+.sw.on{border-color:var(--ink)}
+.pill{background:#fff;border-radius:999px;padding:12px 20px;font-weight:900;box-shadow:0 4px 0 #0002;font-size:clamp(17px,2.4vh,24px)}
+.pill.on,.pill.go{background:var(--g);color:#fff}
+.lab{font-weight:800;color:#7A7A8C;font-size:14px;width:100%}
+input.name{font:inherit;font-size:20px;padding:10px 14px;border-radius:14px;border:2px solid #ddd;width:min(100%,320px)}
+.title{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:6;text-align:center;padding:20px}
+.title h1{margin:0;font-size:clamp(34px,6vh,60px);color:#fff;text-shadow:0 4px 0 #0003}
+.title .pill{font-size:clamp(20px,3vh,30px);padding:16px 30px}
+.map{position:fixed;inset:12vh 6vw auto;background:#FFF3D6;border:6px solid #E2B867;border-radius:26px;padding:16px;z-index:7;display:flex;justify-content:space-around;align-items:center;font-size:clamp(40px,7vh,70px);box-shadow:0 10px 0 #0002;animation:pop .3s}
+.map i{font-style:normal;font-size:.5em;color:#B58A3A}
+.note{font-size:13px;color:#7A7A8C}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud"><button class="rb" id="home" aria-label="Меню">🏠</button><div class="stars" id="stars">⭐ 0</div><button class="rb y" id="rep" aria-label="Повтори">🔊</button></div>
+<div class="talk" id="talk"><div class="who" id="who"></div><div class="txt" id="txt"></div></div>
+<div id="ui"></div>
+<script src="lib/three.min.js"></script>
+<script>
+/* «Звёзды для Лео» — 3D-история. Свои персонажи и сюжет. Ничего не отправляется в интернет; фото для героя не сохраняется — из него берутся только два цвета. */
+const $ = (s) => document.querySelector(s);
+const el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h != null) e.innerHTML = h; return e; };
+const rnd = (n) => Math.floor(Math.random() * n), pick = (a) => a[rnd(a.length)];
+const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const LS = { get(k, d) { try { const v = localStorage.getItem("kids." + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem("kids." + k, JSON.stringify(v)); } catch {} } };
+const lang = LS.get("lang", "ru"), group = LS.get("group", "g34"), voiceOn = LS.get("voice", true);
+const small = group === "g12" || group === "g23", big = group === "g46";
+let stars = LS.get("stars", 0); const showStars = () => $("#stars").textContent = "⭐ " + stars;
+showStars();
+
+// ---------- voice: Android TextToSpeech bridge in the app, Web Speech in the browser ----------
+function speak(text, pitch = 1.1) {
+  if (!voiceOn) return;
+  const clean = text.replace(/<[^>]+>/g, "").replace(/[\u{1F300}-\u{1FAFF}☀-➿]/gu, "");
+  try { if (window.AndroidTTS) { AndroidTTS.speak(clean, lang, pitch); return; } } catch {}
+  if (!("speechSynthesis" in window)) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(clean); u.lang = lang === "ru" ? "ru-RU" : "de-DE"; u.rate = 0.92; u.pitch = pitch; speechSynthesis.speak(u); } catch {}
+}
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+// ---------- the hero and the friend (saved on this device only) ----------
+const SKIN = ["#FCE0C8", "#F1C3A0", "#D9A27A", "#A86F4C", "#6E4630"];
+const HAIR = ["#2B1D14", "#5A3825", "#9C6B3C", "#E2B45F", "#C0502E", "#1E1E1E"];
+const SHIRT = ["#FF6B6B", "#4D96FF", "#2EBD6B", "#FFC93C", "#B983FF", "#FF7EB6"];
+const STYLES = [["short", "✂️"], ["long", "💁"], ["tails", "🎀"], ["curly", "🌀"]];
+const FRIENDS = { fox: { e: "🦊", ru: "Рыжик", de: "Fuchsi", pitch: 1.45 }, monkey: { e: "🐵", ru: "Чика", de: "Kiki", pitch: 1.6 }, puppy: { e: "🐶", ru: "Бублик", de: "Bello", pitch: 1.3 }, dragon: { e: "🐲", ru: "Искорка", de: "Funki", pitch: 1.5 } };
+let hero = LS.get("story", null) || { skin: 1, hair: 1, style: "short", shirt: 1, name: "", friend: "" };
+const saveHero = () => LS.set("story", hero);
+const fname = () => FRIENDS[hero.friend][lang];
+
+const TX = {
+  ru: { title: "Звёзды для Лео", play: "▶ Играть", myHero: "🧒 Мой герой", myFriend: "Мой друг", heroQ: "Это ты! Сделаем героя похожим на тебя.", skin: "Кожа", hair: "Волосы", style: "Причёска", shirt: "Футболка",
+    photo: "📷 По фото", photoNote: "Фото не сохраняется: беру только цвет кожи и волос.", nameL: "Имя (для родителей, необязательно)", done: "Готово ✓", friendQ: "Выбери себе друга!", pickF: "Дружим! ✓",
+    hello: (f) => `Привет! Я ${f}!`, menu: "В меню", again: "Ещё раз" },
+  de: { title: "Sterne für Leo", play: "▶ Spielen", myHero: "🧒 Mein Held", myFriend: "Mein Freund", heroQ: "Das bist du! Machen wir den Helden so wie dich.", skin: "Haut", hair: "Haare", style: "Frisur", shirt: "T-Shirt",
+    photo: "📷 Mit Foto", photoNote: "Das Foto wird nicht gespeichert: nur Haut- und Haarfarbe werden übernommen.", nameL: "Name (für Eltern, optional)", done: "Fertig ✓", friendQ: "Such dir einen Freund aus!", pickF: "Freunde! ✓",
+    hello: (f) => `Hallo! Ich bin ${f}!`, menu: "Menü", again: "Nochmal" } }[lang];
+
+// ---------- 3D world ----------
+const T3 = THREE;
+const renderer = new T3.WebGLRenderer({ canvas: $("#c"), antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T3.PCFSoftShadowMap;
+const scene = new T3.Scene();
+{ const cv = document.createElement("canvas"); cv.width = 2; cv.height = 256; const g = cv.getContext("2d"); const gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, "#6EC6FF"); gr.addColorStop(0.6, "#BDE6FF"); gr.addColorStop(1, "#FFF2D9"); g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
+  const tex = new T3.CanvasTexture(cv); tex.colorSpace = T3.SRGBColorSpace; scene.background = tex; }
+scene.fog = new T3.Fog("#CDEBFF", 30, 75);
+const camera = new T3.PerspectiveCamera(50, 1, 0.1, 200);
+scene.add(new T3.HemisphereLight("#ffffff", "#7BBF6A", 1.4));
+const sun = new T3.DirectionalLight("#fff6e0", 2.2); sun.position.set(8, 16, 10); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16 }); scene.add(sun, sun.target);
+const M = (c, o = {}) => new T3.MeshStandardMaterial({ color: c, roughness: 0.75, ...o });
+const mesh = (g, m, x = 0, y = 0, z = 0, cast = true) => { const o = new T3.Mesh(g, m); o.position.set(x, y, z); o.castShadow = cast; o.receiveShadow = true; return o; };
+const G = { sph: (r, w = 20) => new T3.SphereGeometry(r, w, Math.round(w * 0.75)), box: (a, b, c) => new T3.BoxGeometry(a, b, c), cyl: (a, b, h, s = 16) => new T3.CylinderGeometry(a, b, h, s), cone: (r, h, s = 16) => new T3.ConeGeometry(r, h, s), cap: (r, l) => new T3.CapsuleGeometry(r, l, 6, 14) };
+
+// ground, path, decorations along x (the journey goes to the right)
+const ground = mesh(new T3.PlaneGeometry(240, 80), M("#8DD36B"), 60, 0, 0, false); ground.rotation.x = -Math.PI / 2; scene.add(ground);
+const path = mesh(new T3.PlaneGeometry(200, 2.4), M("#F0D9A8"), 60, 0.01, 0, false); path.rotation.x = -Math.PI / 2; scene.add(path);
+function tree(x, z, s = 1) { const g = new T3.Group(); g.add(mesh(G.cyl(0.18 * s, 0.25 * s, 1.2 * s), M("#8B5A2B"), 0, 0.6 * s, 0));
+  g.add(mesh(G.cone(1.1 * s, 1.8 * s, 9), M("#3FA55A"), 0, 1.9 * s, 0)); g.add(mesh(G.cone(0.85 * s, 1.4 * s, 9), M("#4CBB66"), 0, 2.7 * s, 0)); g.position.set(x, 0, z); scene.add(g); return g; }
+function flower(x, z) { const c = pick(["#FF6B6B", "#FFC93C", "#FF7EB6", "#B983FF", "#fff"]); const g = new T3.Group(); g.add(mesh(G.cyl(0.03, 0.03, 0.4, 5), M("#2E8B57"), 0, 0.2, 0, false));
+  g.add(mesh(G.sph(0.12, 8), M(c), 0, 0.42, 0, false)); g.position.set(x, 0, z); scene.add(g); }
+for (let i = 0; i < 46; i++) { const x = -12 + i * 2.2 + Math.random(); tree(x, -7 - Math.random() * 10, 0.8 + Math.random() * 0.7); if (i % 3 === 0) tree(x + 1, 8 + Math.random() * 8, 0.7 + Math.random() * 0.5); }
+for (let i = 0; i < 120; i++) flower(-12 + Math.random() * 100, (Math.random() < 0.5 ? -1 : 1) * (1.8 + Math.random() * 6));
+for (let i = 0; i < 6; i++) { const cl = new T3.Group(); [0, 0.9, 1.8].forEach((dx, k) => cl.add(mesh(G.sph(1 + (k === 1) * 0.4, 12), M("#fff", { roughness: 1 }), dx, 0, 0, false))); cl.position.set(-5 + i * 16, 11 + Math.random() * 3, -22); scene.add(cl); }
+
+// ---------- characters ----------
+function makeKid() {
+  const g = new T3.Group(), sk = M(SKIN[hero.skin]), hr = M(HAIR[hero.hair]), sh = M(SHIRT[hero.shirt]), pants = M("#3D4E7A");
+  [-0.17, 0.17].forEach(x => { g.add(mesh(G.cap(0.13, 0.35), pants, x, 0.32, 0)); g.add(mesh(G.sph(0.15, 10), M("#fff"), x, 0.08, 0.05)); });
+  g.add(mesh(G.cap(0.34, 0.35), sh, 0, 0.95, 0));
+  const armL = mesh(G.cap(0.1, 0.4), sh, -0.45, 1.0, 0), armR = mesh(G.cap(0.1, 0.4), sh, 0.45, 1.0, 0); armL.rotation.z = -0.25; armR.rotation.z = 0.25; g.add(armL, armR);
+  [-0.52, 0.52].forEach(x => g.add(mesh(G.sph(0.11, 10), sk, x, 0.72, 0)));
+  const head = new T3.Group(); head.position.y = 1.72; g.add(head);
+  head.add(mesh(G.sph(0.5), sk));
+  [-0.17, 0.17].forEach(x => { head.add(mesh(G.sph(0.09, 10), M("#fff"), x, 0.05, 0.43)); head.add(mesh(G.sph(0.055, 10), M("#2B2B3A"), x, 0.05, 0.5)); head.add(mesh(G.sph(0.07, 8), M("#FF9AA2"), x * 1.7, -0.12, 0.38)); });
+  const smile = mesh(new T3.TorusGeometry(0.12, 0.025, 6, 16, Math.PI), M("#B3404A"), 0, -0.13, 0.46); smile.rotation.z = Math.PI; head.add(smile);
+  const cap = mesh(new T3.SphereGeometry(0.53, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), hr, 0, 0.04, -0.03); cap.rotation.x = -0.25; head.add(cap);
+  if (hero.style === "long") { const b = mesh(G.box(0.95, 0.85, 0.3), hr, 0, -0.3, -0.3); head.add(b); }
+  if (hero.style === "tails") [-0.55, 0.55].forEach(x => { head.add(mesh(G.sph(0.2, 12), hr, x, -0.05, -0.1)); head.add(mesh(G.sph(0.08, 8), M("#FF6B9A"), x * 0.82, 0.08, -0.05)); });
+  if (hero.style === "curly") for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; head.add(mesh(G.sph(0.17, 10), hr, Math.cos(a) * 0.42, 0.3 + Math.sin(i) * 0.05, Math.sin(a) * 0.42 - 0.05)); }
+  g.userData = { head, armL, armR }; return g;
+}
+function makeFriend(kind) {
+  const g = new T3.Group(); let head;
+  if (kind === "fox") { const o = M("#F28A2E"), w = M("#fff");
+    g.add(mesh(G.sph(0.45), o, 0, 0.55, 0)); g.add(mesh(G.sph(0.3, 14), w, 0, 0.5, 0.25)); head = new T3.Group(); head.position.set(0, 1.15, 0.1); g.add(head);
+    head.add(mesh(G.sph(0.38), o)); const sn = mesh(G.cone(0.17, 0.4, 12), w, 0, -0.08, 0.38); sn.rotation.x = Math.PI / 2; head.add(sn); head.add(mesh(G.sph(0.06, 8), M("#222"), 0, -0.08, 0.58));
+    [-0.22, 0.22].forEach(x => { const e = mesh(G.cone(0.13, 0.35, 8), o, x, 0.38, 0); e.rotation.z = -x; head.add(e); });
+    const tl = mesh(G.cone(0.22, 0.9, 12), o, 0, 0.55, -0.6); tl.rotation.x = -2.2; g.add(tl); tl.add(mesh(G.sph(0.14, 8), w, 0, -0.42, 0)); }
+  if (kind === "monkey") { const b = M("#8B5A2B"), f = M("#F3D3A8");
+    g.add(mesh(G.sph(0.42), b, 0, 0.55, 0)); g.add(mesh(G.sph(0.27, 14), f, 0, 0.5, 0.22)); head = new T3.Group(); head.position.set(0, 1.15, 0.05); g.add(head);
+    head.add(mesh(G.sph(0.38), b)); head.add(mesh(G.sph(0.27, 14), f, 0, -0.06, 0.22)); [-0.4, 0.4].forEach(x => { head.add(mesh(G.sph(0.15, 10), b, x, 0.05, 0)); head.add(mesh(G.sph(0.09, 8), f, x * 1.05, 0.05, 0.05)); });
+    const tl = mesh(new T3.TorusGeometry(0.35, 0.06, 8, 20, Math.PI * 1.4), b, 0, 0.7, -0.45); tl.rotation.y = Math.PI / 2; g.add(tl); }
+  if (kind === "puppy") { const b = M("#E8C79B"), d = M("#8B5A2B");
+    g.add(mesh(G.sph(0.42), b, 0, 0.55, 0)); head = new T3.Group(); head.position.set(0, 1.15, 0.08); g.add(head); head.add(mesh(G.sph(0.4), b));
+    head.add(mesh(G.sph(0.2, 12), M("#F6E3C6"), 0, -0.12, 0.3)); head.add(mesh(G.sph(0.08, 8), M("#222"), 0, -0.05, 0.5));
+    [-0.38, 0.38].forEach(x => { const e = mesh(G.cap(0.12, 0.3), d, x, -0.05, 0); e.rotation.z = x * 0.6; head.add(e); });
+    const tl = mesh(G.cap(0.07, 0.3), b, 0, 0.7, -0.45); tl.rotation.x = -0.8; g.add(tl); g.userData.tail = tl; }
+  if (kind === "dragon") { const gr = M("#4CC46A"), y = M("#FFE08A");
+    g.add(mesh(G.sph(0.45), gr, 0, 0.55, 0)); g.add(mesh(G.sph(0.3, 14), y, 0, 0.5, 0.24)); head = new T3.Group(); head.position.set(0, 1.18, 0.1); g.add(head);
+    head.add(mesh(G.sph(0.38), gr)); head.add(mesh(G.sph(0.22, 12), gr, 0, -0.1, 0.3)); [-0.15, 0.15].forEach(x => { const h = mesh(G.cone(0.07, 0.25, 8), y, x, 0.38, 0); head.add(h); });
+    [-1, 1].forEach(s => { const w = mesh(new T3.CircleGeometry(0.45, 3), M("#7FD9A0", { side: T3.DoubleSide }), s * 0.45, 0.85, -0.25); w.rotation.y = s * 0.9; g.add(w); });
+    for (let i = 0; i < 3; i++) g.add(mesh(G.cone(0.08, 0.2, 6), y, 0, 0.98 - i * 0.22, -0.4 + i * 0.05)); }
+  [-0.14, 0.14].forEach(x => { head.add(mesh(G.sph(0.08, 10), M("#fff"), x, 0.08, 0.32)); head.add(mesh(G.sph(0.05, 8), M("#222"), x, 0.08, 0.38)); });
+  [-0.2, 0.2].forEach(x => g.add(mesh(G.sph(0.14, 10), g.children[0].material, x, 0.12, 0.1)));
+  g.userData.head = head; return g;
+}
+function makeLeo() {
+  const g = new T3.Group(), y = M("#F5B83D"), mane = M("#C9672B");
+  g.add(mesh(G.sph(0.7), y, 0, 0.8, 0)); const head = new T3.Group(); head.position.set(0, 1.85, 0.2); g.add(head);
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; head.add(mesh(G.sph(0.32, 10), mane, Math.cos(a) * 0.62, Math.sin(a) * 0.62, -0.1)); }
+  head.add(mesh(G.sph(0.6), y)); head.add(mesh(G.sph(0.25, 12), M("#FFE2A8"), 0, -0.18, 0.45)); head.add(mesh(G.sph(0.08, 8), M("#5A2E1A"), 0, -0.08, 0.68));
+  [-0.2, 0.2].forEach(x => { head.add(mesh(G.sph(0.1, 10), M("#fff"), x, 0.12, 0.5)); head.add(mesh(G.sph(0.06, 8), M("#222"), x, 0.12, 0.58)); });
+  const crown = new T3.Group(); crown.position.set(0, 0.7, 0); head.add(crown); crown.add(mesh(G.cyl(0.4, 0.4, 0.22, 20), M("#FFD23F", { metalness: 0.4, roughness: 0.3 })));
+  const slots = []; for (let i = 0; i < 4; i++) { const a = (i - 1.5) * 0.55; const s = mesh(G.sph(0.08, 8), M("#BBB"), Math.sin(a) * 0.4, 0.05, Math.cos(a) * 0.4); crown.add(s); slots.push(s); }
+  g.userData = { head, slots }; return g;
+}
+function starMesh() { const sh = new T3.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.18 : 0.42, a = i / 10 * Math.PI * 2 + Math.PI / 2; i ? sh.lineTo(Math.cos(a) * r, Math.sin(a) * r) : sh.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+  const s = mesh(new T3.ExtrudeGeometry(sh, { depth: 0.14, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2 }), M("#FFD23F", { emissive: "#AA7700", emissiveIntensity: 0.35, metalness: 0.3, roughness: 0.35 }));
+  s.userData.spin = true; return s; }
+
+let kid = makeKid(), friend = null, leo = makeLeo(); scene.add(kid); leo.position.set(70, 0, -1.5); scene.add(leo);
+const castle = new T3.Group(); { const w = M("#F3E4D0"), r = M("#E0566B"); castle.add(mesh(G.box(6, 3, 3), w, 0, 1.5, -5)); [-3, 3].forEach(x => { castle.add(mesh(G.cyl(0.9, 0.9, 4.5, 16), w, x, 2.25, -5)); castle.add(mesh(G.cone(1.1, 1.6, 16), r, x, 5.3, -5)); });
+  castle.add(mesh(G.box(1.6, 2, 0.2), M("#8B5A2B"), 0, 1, -3.45)); castle.position.set(70, 0, -2); scene.add(castle); }
+
+// ---------- animation, camera, taps ----------
+const clock = new T3.Clock(); let camPos = new T3.Vector3(0, 3, 9), camLook = new T3.Vector3(0, 1.2, 0); const camP = camPos.clone(), camL = camLook.clone();
+let talking = null; const anims = []; // {obj, update(t)->done}
+let camRaw = [0, 3, 9, 0, 1.2, 0];
+/** Phones held upright see less to the sides, so the camera steps back (scenes are framed for landscape). */
+function setCam(x, y, z, lx, ly, lz, fixed) { camRaw = [x, y, z, lx, ly, lz]; const k = fixed || innerWidth >= innerHeight ? 1 : Math.min(1.9, 1 + (innerHeight / innerWidth - 1) * 0.8);
+  camPos.set(lx + (x - lx) * k, ly + (y - ly) * k, lz + (z - lz) * k); camLook.set(lx, ly - (k - 1) * 0.6, lz); }
+function tick() {
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  camP.lerp(camPos, 1 - Math.pow(0.04, dt)); camL.lerp(camLook, 1 - Math.pow(0.04, dt)); camera.position.copy(camP); camera.lookAt(camL);
+  sun.position.set(camL.x + 8, 16, 10); sun.target.position.set(camL.x, 0, 0);
+  [kid, friend, leo].forEach((c, i) => { if (!c) return; const hd = c.userData.head; if (hd) hd.rotation.z = Math.sin(t * 1.5 + i) * 0.06; });
+  if (talking) { talking.scale.y = 1 + Math.abs(Math.sin(t * 12)) * 0.06; talking.userData.head.rotation.x = Math.sin(t * 9) * 0.08; }
+  if (friend && friend.userData.tail) friend.userData.tail.rotation.z = Math.sin(t * 10) * 0.5;
+  scene.traverse(o => { if (o.userData.spin) o.rotation.y += dt * 2; });
+  for (let i = anims.length - 1; i >= 0; i--) if (anims[i](dt, t)) anims.splice(i, 1);
+  renderer.render(scene, camera); requestAnimationFrame(tick);
+}
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 58 : 45; camera.updateProjectionMatrix(); setCam(...camRaw); }
+addEventListener("resize", resize); resize(); requestAnimationFrame(tick);
+const tween = (dur, f) => new Promise(res => { let k = 0; anims.push((dt) => { k = Math.min(1, k + dt / dur); f(k); if (k >= 1) { res(); return true; } }); });
+const ease = (k) => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+async function walk(obj, x, z = obj.position.z, dur) { const x0 = obj.position.x, z0 = obj.position.z; dur = dur || Math.max(0.6, Math.abs(x - x0) / 3.2); obj.rotation.y = x > x0 ? Math.PI / 2.6 : -Math.PI / 2.6;
+  await tween(dur, k => { const e = ease(k); obj.position.x = x0 + (x - x0) * e; obj.position.z = z0 + (z - z0) * e; obj.position.y = Math.abs(Math.sin(k * dur * 9)) * 0.18; }); obj.position.y = 0; obj.rotation.y = 0; }
+async function jump(obj, h = 0.8) { if (!obj) return; await tween(0.45, k => obj.position.y = Math.sin(k * Math.PI) * h); }
+async function wiggle(obj) { const r = obj.rotation.z; await tween(0.5, k => obj.rotation.z = r + Math.sin(k * Math.PI * 6) * 0.15 * (1 - k)); obj.rotation.z = r; }
+
+const ray = new T3.Raycaster(), ptr = new T3.Vector2(); let targets = null;
+$("#c").addEventListener("pointerdown", (e) => { if (!targets) return; ptr.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ptr, camera);
+  const hit = ray.intersectObjects(targets.map(t => t.obj), true)[0]; if (!hit) return; let o = hit.object; while (o && !targets.find(t => t.obj === o)) o = o.parent; const t = targets.find(t => t.obj === o); if (t) t.cb(t); });
+const waitTap = (list) => new Promise(res => { targets = list.map(o => ({ obj: o.obj || o, cb: (t) => res(o.key !== undefined ? o.key : t.obj) })); });
+
+// talking: bubble + voice; returns after roughly the time it takes to say it
+let lastLine = null;
+async function line(text, who = "friend") {
+  const emoji = who === "leo" ? "🦁" : who === "kid" ? "🧒" : FRIENDS[hero.friend].e;
+  $("#who").textContent = emoji; $("#txt").textContent = text; const tk = $("#talk"); tk.classList.remove("on"); void tk.offsetWidth; tk.classList.add("on");
+  lastLine = [text, who]; talking = who === "leo" ? leo : who === "kid" ? kid : friend; speak(text, who === "leo" ? 0.8 : who === "friend" ? FRIENDS[hero.friend].pitch : 1.2);
+  await sleep(900 + text.length * 62); talking && (talking.scale.y = 1); talking = null;
+}
+$("#rep").onclick = () => { if (lastLine) speak(lastLine[0], lastLine[1] === "leo" ? 0.8 : lastLine[1] === "friend" ? FRIENDS[hero.friend].pitch : 1.2); };
+$("#home").onclick = () => location.href = "index.html#hub";
+window.goBack = () => { location.href = "index.html#hub"; return "ok"; };
+const ui = $("#ui"); const clearUI = () => { targets = null; ui.replaceChildren(); $("#talk").classList.remove("on"); };
+
+// ---------- setup screens ----------
+function titleScreen() {
+  clearUI(); targets = null; kid.position.set(0, 0, 0); kid.rotation.y = 0; if (friend) friend.position.set(1.6, 0, 0.3); setCam(0.8, 2.6, 8, 0.8, 1.3, 0);
+  const tsc = el("div", "title"); tsc.append(el("h1", null, "⭐ " + TX.title + " ⭐"));
+  const p = el("button", "pill go", TX.play); p.onclick = () => (!hero.friend ? heroScreen(true) : story()); tsc.append(p);
+  const r = el("div", "row"); r.style.justifyContent = "center"; const h = el("button", "pill", TX.myHero); h.onclick = () => heroScreen(false);
+  const f = el("button", "pill", (hero.friend ? FRIENDS[hero.friend].e : "🦊") + " " + TX.myFriend); f.onclick = () => friendScreen(false); r.append(h, f); tsc.append(r); ui.append(tsc);
+}
+function rebuildKid() { const p = kid.position.clone(); scene.remove(kid); kid = makeKid(); kid.position.copy(p); scene.add(kid); }
+function heroScreen(thenFriend) {
+  clearUI(); kid.position.set(0, 0, 0); setCam(0, 1.9, innerWidth < innerHeight ? 5.6 : 4.6, 0, innerWidth < innerHeight ? 0.4 : 1.25, 0, true); speak(TX.heroQ, 1.2);
+  const pn = el("div", "panel"); pn.append(el("h2", null, TX.heroQ));
+  const sw = (label, list, key) => { pn.append(el("div", "lab", label)); const r = el("div", "row"); list.forEach((c, i) => { const b = el("button", "sw" + (hero[key] === i ? " on" : "")); b.style.background = c;
+    b.onclick = () => { hero[key] = i; [...r.children].forEach(x => x.classList.remove("on")); b.classList.add("on"); rebuildKid(); jump(kid, 0.3); }; r.append(b); }); pn.append(r); };
+  sw(TX.skin, SKIN, "skin"); sw(TX.hair, HAIR, "hair");
+  pn.append(el("div", "lab", TX.style)); const sr = el("div", "row"); STYLES.forEach(([k, e]) => { const b = el("button", "pill" + (hero.style === k ? " on" : ""), e); b.onclick = () => { hero.style = k; [...sr.children].forEach(x => x.classList.remove("on")); b.classList.add("on"); rebuildKid(); }; sr.append(b); }); pn.append(sr);
+  sw(TX.shirt, SHIRT, "shirt");
+  // photo → two colours (skin from the middle of the face, hair from the top); the image itself is dropped right away
+  const fr = el("div", "row"); const inp = el("input"); inp.type = "file"; inp.accept = "image/*"; inp.setAttribute("capture", "user"); inp.style.display = "none";
+  const pb = el("button", "pill", TX.photo); pb.onclick = () => inp.click();
+  inp.onchange = () => { const f = inp.files[0]; if (!f) return; const url = URL.createObjectURL(f), im = new Image();
+    im.onload = () => { const cv = document.createElement("canvas"); cv.width = cv.height = 60; const g = cv.getContext("2d"); const s = Math.min(im.width, im.height);
+      g.drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, 60, 60); URL.revokeObjectURL(url); inp.value = "";
+      const avg = (x0, y0, x1, y1) => { const d = g.getImageData(x0, y0, x1 - x0, y1 - y0).data; let r = 0, gg = 0, b = 0, n = d.length / 4; for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; } return [r / n, gg / n, b / n]; };
+      const near = (rgb, list) => { let bi = 0, bd = 1e9; list.forEach((h, i) => { const c = [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16)); const dd = c.reduce((s, v, k) => s + (v - rgb[k]) ** 2, 0); if (dd < bd) { bd = dd; bi = i; } }); return bi; };
+      hero.skin = near(avg(22, 26, 38, 40), SKIN); hero.hair = near(avg(20, 2, 40, 10), HAIR); g.clearRect(0, 0, 60, 60); heroScreen(thenFriend); jump(kid, 0.5); };
+    im.src = url; };
+  fr.append(pb, inp); pn.append(fr, el("div", "note", TX.photoNote));
+  pn.append(el("div", "lab", TX.nameL)); const ni = el("input", "name"); ni.value = hero.name || ""; ni.maxLength = 20; ni.oninput = () => hero.name = ni.value.trim(); pn.append(ni);
+  const ok = el("button", "pill go", TX.done); ok.onclick = () => { saveHero(); thenFriend || !hero.friend ? friendScreen(thenFriend) : titleScreen(); }; pn.append(ok);
+  ui.append(pn);
+}
+let lineup = [];
+async function friendScreen(thenPlay) {
+  clearUI(); lineup.forEach(o => scene.remove(o)); if (friend) { scene.remove(friend); friend = null; }
+  const tall = innerWidth < innerHeight; kid.position.set(-3.2, 0, 0); setCam(tall ? 0.2 : 0, tall ? 3.4 : 2.6, tall ? 12.5 : 7.5, tall ? 0.2 : 0, tall ? -0.4 : 1.0, 0, true);
+  lineup = Object.keys(FRIENDS).map((k, i) => { const f = makeFriend(k); f.position.set(-1.5 + i * 1.6, 0, 0); f.userData.kind = k; scene.add(f); return f; });
+  speak(TX.friendQ, 1.2); let chosen = hero.friend;
+  const pn = el("div", "panel"); pn.append(el("h2", null, TX.friendQ)); const r = el("div", "row"); pn.append(r);
+  const choose = async (k) => { chosen = k; [...r.children].forEach(b => b.classList.toggle("on", b.dataset.k === k)); const f = lineup.find(o => o.userData.kind === k); jump(f, 0.7);
+    speak(TX.hello(FRIENDS[k][lang]), FRIENDS[k].pitch); ok.disabled = false; ok.style.opacity = 1; };
+  Object.entries(FRIENDS).forEach(([k, f]) => { const b = el("button", "pill" + (k === chosen ? " on" : ""), f.e + " " + f[lang]); b.dataset.k = k; b.onclick = () => choose(k); r.append(b); });
+  const ok = el("button", "pill go", TX.pickF); if (!chosen) { ok.disabled = true; ok.style.opacity = 0.4; }
+  ok.onclick = () => { if (!chosen) return; hero.friend = chosen; saveHero(); lineup.forEach(o => scene.remove(o)); lineup = []; friend = makeFriend(chosen); scene.add(friend); thenPlay ? story() : titleScreen(); };
+  pn.append(ok); ui.append(pn);
+  targets = lineup.map(o => ({ obj: o, cb: () => choose(o.userData.kind) }));
+}
+
+// ---------- the story: Leo's crown lost 4 stars; the hero and the friend bring them back ----------
+const S = {
+  ru: { intro: (n) => `Привет${n ? ", " + n : ""}! Это я, ${fname()}! У льва Лео сегодня праздник. Но ветер сдул четыре звезды с его короны!`, help: "Поможешь их найти? Посмотрим на карту!",
+    map: "Сначала мост, потом цветные домики, потом лес и пещера. А в конце — замок Лео!", go: "Вперёд!",
+    bridge: (n) => `Ой, в мосту не хватает досок! Нам нужно ${n}. Нажимай на доски и считай!`, crossed: "Ура, мост готов! Смотри, звезда!", tapStar: "Нажми на звезду!",
+    got: (k) => `Есть! Это ${["", "первая", "вторая", "третья", "четвёртая"][k]} звезда!`,
+    doors: (c) => `Звезда спряталась в домике с ${c} дверью. Найди её!`, wrongDoor: (c) => `Это ${c} дверь. Ищем другую!`,
+    hide: (w) => `Ёжик говорит: звезда ${w}. Где это?`, wrongHide: "Здесь нет. Попробуем ещё!",
+    cave: "Пещера закрыта! На двери нарисована фигура. Какая фигура подходит?", wrongShape: "Не подходит. Посмотри на дверь!",
+    castle: "Вот и замок Лео!", leo1: (n) => `Мои звёзды! Спасибо тебе${n ? ", " + n : ""}, и тебе, ${fname()}!`, leo2: "Теперь начинается праздник!",
+    end: "Мы молодцы! До новой встречи!",
+    cols: [["красной", "красная", "#FF4D4D"], ["синей", "синяя", "#3D7BFF"], ["жёлтой", "жёлтая", "#FFD23F"], ["зелёной", "зелёная", "#2EBD6B"]],
+    places: { on: "на пеньке", under: "под кустом", in: "в корзинке", behind: "за деревом" } },
+  de: { intro: (n) => `Hallo${n ? ", " + n : ""}! Ich bin's, ${fname()}! Löwe Leo feiert heute ein Fest. Aber der Wind hat vier Sterne von seiner Krone geweht!`, help: "Hilfst du mir, sie zu finden? Schauen wir auf die Karte!",
+    map: "Zuerst die Brücke, dann die bunten Häuser, dann der Wald und die Höhle. Und am Ende Leos Schloss!", go: "Los geht's!",
+    bridge: (n) => `Oh, in der Brücke fehlen Bretter! Wir brauchen ${n}. Tippe auf die Bretter und zähle!`, crossed: "Hurra, die Brücke ist fertig! Schau, ein Stern!", tapStar: "Tippe auf den Stern!",
+    got: (k) => `Geschafft! Das ist der ${["", "erste", "zweite", "dritte", "vierte"][k]} Stern!`,
+    doors: (c) => `Der Stern ist im Haus mit der ${c} Tür. Finde es!`, wrongDoor: (c) => `Das ist die ${c} Tür. Suchen wir weiter!`,
+    hide: (w) => `Der Igel sagt: Der Stern ist ${w}. Wo ist das?`, wrongHide: "Hier nicht. Versuch es nochmal!",
+    cave: "Die Höhle ist zu! Auf der Tür ist eine Form. Welche Form passt?", wrongShape: "Passt nicht. Schau auf die Tür!",
+    castle: "Da ist Leos Schloss!", leo1: (n) => `Meine Sterne! Danke dir${n ? ", " + n : ""}, und dir, ${fname()}!`, leo2: "Jetzt beginnt das Fest!",
+    end: "Super gemacht! Bis zum nächsten Mal!",
+    cols: [["roten", "rote", "#FF4D4D"], ["blauen", "blaue", "#3D7BFF"], ["gelben", "gelbe", "#FFD23F"], ["grünen", "grüne", "#2EBD6B"]],
+    places: { on: "auf dem Baumstumpf", under: "unter dem Busch", in: "im Korb", behind: "hinter dem Baum" } } }[lang];
+const NUMW = { ru: ["", "один", "два", "три", "четыре", "пять"], de: ["", "eins", "zwei", "drei", "vier", "fünf"] }[lang];
+let found = 0, stageObjs = [];
+const keep = (o) => { scene.add(o); stageObjs.push(o); return o; };
+async function collect(at) {
+  const s = keep(starMesh()); s.position.copy(at); await line(S.tapStar); await waitTap([s]); targets = null;
+  await tween(0.6, k => { s.position.y = at.y + k * 1.5; s.scale.setScalar(1 + k * 0.6); }); scene.remove(s); found++; stars++; LS.set("stars", stars); showStars();
+  jump(kid, 0.6); jump(friend, 0.8); await line(S.got(found));
+}
+async function together(x, z = 0) { await Promise.all([walk(kid, x, z), walk(friend, x + 1.3, z + 0.4)]); }
+
+async function story() {
+  clearUI(); stageObjs.forEach(o => scene.remove(o)); stageObjs = []; found = 0; leo.userData.slots.forEach(s => s.material = M("#BBB"));
+  if (!friend) { friend = makeFriend(hero.friend); scene.add(friend); }
+  kid.position.set(0, 0, 0); friend.position.set(1.3, 0, 0.4); setCam(0.6, 2.4, 6.5, 0.6, 1.2, 0);
+  await jump(friend, 0.8); await line(S.intro(hero.name)); await line(S.help);
+  const mp = el("div", "map", "🌉<i>➜</i>🏠<i>➜</i>🌳<i>➜</i>🪨<i>➜</i>🏰"); ui.append(mp); await line(S.map); mp.remove(); await line(S.go);
+
+  // 1. bridge over a river: put in the missing planks, counting
+  const RX = 12; const river = keep(mesh(new T3.PlaneGeometry(3.2, 60), M("#5AB8F0", { roughness: 0.2, metalness: 0.1 }), RX, 0.02, 0, false)); river.rotation.x = -Math.PI / 2;
+  const need = small ? 2 + rnd(2) : big ? 4 + rnd(2) : 3 + rnd(2), total = need + 1, wood = M("#B07A4A");
+  const pl = []; for (let i = 0; i < total; i++) { const b = keep(mesh(G.box(0.5, 0.12, 2.2), wood, RX - 1.25 + i * (2.5 / (total - 1)), 0.1, 0)); b.visible = false; pl.push(b); }
+  const gaps = shuffle(pl.map((_, i) => i)).slice(0, need); pl.forEach((b, i) => b.visible = !gaps.includes(i));
+  [-1.5, 1.5].forEach(dz => keep(mesh(G.box(3.2, 0.1, 0.1), wood, RX, 0.55, dz)));
+  const pile = []; for (let i = 0; i < need + 1; i++) { const b = keep(mesh(G.box(0.5, 0.12, 2.0), wood, RX - 3.4 + (i % 2) * 0.6, 0.08 + Math.floor(i / 2) * 0.14, 1.6 + (i % 2) * 0.1)); b.rotation.y = 0.2 * (i % 2 ? 1 : -1); pile.push(b); }
+  await together(RX - 3.2); setCam(RX - 0.8, 3.6, 7, RX - 0.6, 0.6, 0.4); await line(S.bridge(NUMW[need] || need));
+  let put = 0; while (put < need) { const b = await waitTap(pile.filter(p => p.visible)); b.visible = false; const gi = gaps[put]; const dst = pl[gi]; dst.visible = true; const y0 = dst.position.y;
+    put++; speak(NUMW[put] || String(put)); await tween(0.35, k => dst.position.y = y0 + (1 - k) * 1.2); dst.position.y = y0; }
+  targets = null; pile.forEach(p => p.visible = false); await line(S.crossed);
+  await together(RX + 3); setCam(RX + 3.6, 2.6, 6.5, RX + 3.6, 1.1, 0); await collect(new T3.Vector3(RX + 4.6, 1.2, -0.6));
+
+  // 2. coloured doors
+  const HX = 26; const cols = shuffle(S.cols).slice(0, small ? 2 : 3); const right = pick(cols); const houses = [];
+  cols.forEach((c, i) => { const h = new T3.Group(); h.add(mesh(G.box(2, 1.8, 1.8), M("#F6E7CF"), 0, 0.9, 0)); const roof = mesh(G.cone(1.6, 1.2, 4), M("#C96B4A"), 0, 2.4, 0); roof.rotation.y = Math.PI / 4; h.add(roof);
+    const door = mesh(G.box(0.7, 1.1, 0.1), M(c[2]), 0, 0.55, 0.92); h.add(door); h.add(mesh(G.sph(0.06, 8), M("#FFD23F"), 0.22, 0.55, 0.99)); h.position.set(HX - 2.6 + i * (small ? 5.2 : 2.6), 0, -2.6); keep(h); houses.push({ h, door, c }); });
+  await together(HX - 1.5, 0.8); setCam(HX, 3.2, 7.4, HX, 1.0, -1.6); await line(S.doors(right[0]));
+  for (;;) { const hit = await waitTap(houses.map(o => ({ obj: o.h, key: o }))); if (hit === houses.find(o => o.c === right)) break; targets = null; wiggle(hit.h); await line(S.wrongDoor(hit.c[1])); }
+  targets = null; const hs = houses.find(o => o.c === right); await tween(0.5, k => { hs.door.position.x = k * 0.5; hs.door.rotation.y = -k * 1.4; });
+  await collect(new T3.Vector3(hs.h.position.x, 0.9, hs.h.position.z + 1.3));
+
+  // 3. hedgehog: on / under / in / behind
+  const FX = 40; const spots = { on: null, under: null, in: null, behind: null };
+  { const g = new T3.Group(); g.add(mesh(G.cyl(0.55, 0.65, 0.7, 14), M("#9A6638"), 0, 0.35, 0)); g.add(mesh(G.cyl(0.5, 0.5, 0.02, 14), M("#E2C08D"), 0, 0.71, 0)); g.position.set(FX - 3, 0, -1.6); spots.on = keep(g); }
+  { const g = new T3.Group(); [[0, 0.5, 0, 0.75], [-0.6, 0.4, 0.1, 0.55], [0.6, 0.4, 0.1, 0.55]].forEach(([x, y, z, r]) => g.add(mesh(G.sph(r, 12), M("#3E9B4F"), x, y, z))); g.position.set(FX, 0, -2.2); spots.under = keep(g); }
+  { const g = new T3.Group(); g.add(mesh(G.cyl(0.55, 0.42, 0.6, 16, 1), M("#C8954F"), 0, 0.3, 0)); const hd = mesh(new T3.TorusGeometry(0.4, 0.04, 6, 20, Math.PI), M("#A87A3A"), 0, 0.6, 0); g.add(hd); g.position.set(FX + 3, 0, -1.4); spots.in = keep(g); }
+  { const g = tree(FX + 1.6, -4.2, 1.1); stageObjs.push(g); spots.behind = g; }
+  const keys = small ? ["on", "under", "in"] : ["on", "under", "in", "behind"]; const ans = pick(keys);
+  await together(FX - 1.2, 1.4); setCam(FX, 3.4, 7.2, FX, 0.9, -1.8); await line(S.hide(S.places[ans]));
+  for (;;) { const hit = await waitTap(keys.map(k => ({ obj: spots[k], key: k }))); if (hit === ans) break; targets = null; wiggle(spots[hit]); await line(S.wrongHide); }
+  targets = null; const sp = spots[ans]; wiggle(sp);
+  const at = sp.position.clone().add(ans === "on" ? new T3.Vector3(0, 1.1, 0) : ans === "in" ? new T3.Vector3(0, 1.0, 0) : ans === "behind" ? new T3.Vector3(0.9, 1.0, 1.2) : new T3.Vector3(0, 0.9, 1.0));
+  await collect(at);
+
+  // 4. cave door with a shape: which 3D shape fits?
+  const CX = 54; const rock = keep(mesh(G.sph(3.2, 10), M("#8C8C9A", { flatShading: true }), CX, 1.2, -4.5)); rock.scale.set(1.3, 1, 0.8);
+  const door = keep(mesh(G.box(2.2, 2.4, 0.25), M("#6B4B2E"), CX, 1.2, -1.95));
+  const SH = small ? ["ball", "cube"] : big ? ["ball", "cube", "pyr", "cyl"] : ["ball", "cube", "pyr"]; const want = pick(SH);
+  const shapeG = { ball: () => G.sph(0.42), cube: () => G.box(0.7, 0.7, 0.7), pyr: () => G.cone(0.5, 0.8, 4), cyl: () => G.cyl(0.38, 0.38, 0.8, 18) };
+  const mark = keep(mesh(shapeG[want](), M("#2B2B3A")), 0, 0, 0); mark.position.set(CX, 1.4, -1.75); mark.scale.z = 0.08; if (want === "pyr") mark.rotation.y = Math.PI / 4;
+  const opts = shuffle(SH).map((k, i, a) => { const o = keep(mesh(shapeG[k](), M(pick(["#FF6B6B", "#4D96FF", "#FFC93C", "#B983FF"])))); o.position.set(CX - (a.length - 1) * 0.8 + i * 1.6, 0.6, 1.4); o.userData.k = k; return o; });
+  anims.push((dt) => { opts.forEach(o => { if (o.parent) o.rotation.y += dt; }); return !opts[0].parent; });
+  await together(CX - 3.2, 1.6); setCam(CX, 3.0, 7.6, CX, 1.0, -0.6); await line(S.cave);
+  for (;;) { const hit = await waitTap(opts.map(o => ({ obj: o, key: o }))); if (hit.userData.k === want) { targets = null; const p0 = hit.position.clone();
+      await tween(0.7, k => { hit.position.lerpVectors(p0, mark.position, k); hit.position.y += Math.sin(k * Math.PI) * 1.2; }); break; }
+    targets = null; jump(hit, 0.5); await line(S.wrongShape); }
+  await tween(0.8, k => { door.position.y = 1.2 + k * 2.6; mark.position.y = 1.4 + k * 2.6; opts.forEach(o => { if (o.userData.k === want) o.position.y = 1.4 + k * 2.6; }); });
+  await collect(new T3.Vector3(CX, 1.2, -1.6));
+
+  // finale: castle, stars go to the crown
+  await together(66.5, 1.2); setCam(69, 3.4, 8, 69.4, 1.8, -1); await line(S.castle); await jump(leo, 0.6); await line(S.leo1(hero.name), "leo");
+  for (const s of leo.userData.slots) { s.material = M("#FFD23F", { emissive: "#AA7700", emissiveIntensity: 0.6 }); speak("✦"); await jump(leo, 0.2); }
+  confetti(new T3.Vector3(69, 4, -1)); await line(S.leo2, "leo"); jump(kid, 0.7); jump(friend, 0.9); await line(S.end);
+  const tsc = el("div", "title"); tsc.style.justifyContent = "flex-end"; tsc.style.paddingBottom = "16vh"; const r = el("div", "row"); r.style.justifyContent = "center";
+  const a = el("button", "pill go", "🔁 " + TX.again); a.onclick = () => story(); const m = el("button", "pill", "🏠 " + TX.menu); m.onclick = () => location.href = "index.html#hub"; r.append(a, m); tsc.append(r); ui.append(tsc);
+}
+function confetti(at) { const ps = []; for (let i = 0; i < 80; i++) { const p = keep(mesh(G.box(0.12, 0.12, 0.02), M(pick(["#FF6B6B", "#4D96FF", "#FFC93C", "#2EBD6B", "#B983FF"])), at.x, at.y, at.z, false));
+  p.userData.v = new T3.Vector3((Math.random() - 0.5) * 6, 3 + Math.random() * 4, (Math.random() - 0.5) * 4); ps.push(p); }
+  let life = 0; anims.push((dt) => { life += dt; ps.forEach(p => { p.userData.v.y -= 6 * dt; p.position.addScaledVector(p.userData.v, dt); p.rotation.x += dt * 5; p.rotation.y += dt * 4; if (p.position.y < 0.05) { p.position.y = 0.05; p.userData.v.set(0, 0, 0); } }); return life > 6; }); }
+
+if (hero.friend) { friend = makeFriend(hero.friend); scene.add(friend); }
+titleScreen();
+</script>
+</body>
+</html>

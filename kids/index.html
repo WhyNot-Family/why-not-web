@@ -63,7 +63,25 @@ svg.shape{width:96px;height:96px}
 .ball{width:76px;height:76px;border-radius:50%;animation:wob 3s ease-in-out infinite}
 .cat{display:flex;align-items:center;gap:0}.cat u{width:22px;height:22px;border-radius:50%;background:#7CC66D;margin-left:-4px;border:2px solid #5DA84E}
 canvas.tr{width:min(300px,78vw);height:min(300px,78vw);background:#fff;border-radius:28px;box-shadow:0 5px 0 #0001;touch-action:none}
-@media (max-width:520px){.show{font-size:40px}.opt{min-width:80px;min-height:80px;font-size:36px}.dot{width:72px;height:72px}.card{width:70px;height:70px;font-size:36px}}
+/* Big phones: use the free height — buttons and text grow with the screen. */
+.leo img{width:clamp(64px,min(18vw,10vh),112px);height:clamp(64px,min(18vw,10vh),112px)}
+.bubble{font-size:clamp(19px,min(5.4vw,3vh),32px)}
+.say{width:clamp(48px,min(13vw,7vh),70px);height:clamp(48px,min(13vw,7vh),70px);border-radius:50%;background:var(--y);font-size:clamp(22px,min(6vw,3.4vh),34px);box-shadow:0 4px 0 #0002;flex:none}
+.show{font-size:clamp(40px,min(14vw,8vh),96px);min-height:clamp(140px,30vh,380px)}
+.opt{min-width:clamp(80px,min(28vw,15vh),180px);min-height:clamp(80px,min(28vw,15vh),180px);font-size:clamp(36px,min(13vw,8vh),90px)}
+.stage{justify-content:space-evenly;padding-bottom:2vh}
+.dot{width:clamp(72px,min(22vw,12vh),150px);height:clamp(72px,min(22vw,12vh),150px)}
+.card{width:clamp(70px,min(20vw,11vh),130px);height:clamp(70px,min(20vw,11vh),130px);font-size:clamp(36px,min(10vw,6vh),68px)}
+.flip{width:clamp(80px,min(26vw,13vh),150px);height:clamp(80px,min(26vw,13vh),150px)}.flip .f,.flip .b{font-size:clamp(44px,min(12vw,7vh),80px)}
+svg.shape{width:clamp(90px,min(25vw,14vh),160px);height:clamp(90px,min(25vw,14vh),160px)}
+.game{font-size:clamp(17px,min(4.6vw,2.6vh),26px)}.game .e{font-size:clamp(48px,min(13vw,7vh),84px)}
+/* hub: two big doors */
+.hub{display:grid;gap:16px;flex:1;align-content:center}
+.game.big{padding:4vh 16px;font-size:clamp(26px,min(7vw,4vh),40px)}.game.big .e{font-size:clamp(70px,min(20vw,11vh),120px)}
+.game.story{background:linear-gradient(135deg,#FFE58A,#FFB4D6 55%,#A9D8FF);}
+canvas.tr{width:min(92vw,52vh);height:min(92vw,52vh)}
+.prog{height:clamp(12px,1.6vh,18px)}
+.task{font-size:clamp(18px,min(5vw,2.8vh),28px)}
 </style>
 </head>
 <body>
@@ -87,7 +105,7 @@ const T = {
     parentNote: "Без рекламы и покупок. Ничего не отправляется в интернет. После игры — маленькое задание в жизни: сделайте его вместе.",
     reset: "Сбросить звёзды", sound: "Озвучка", howOld: "Сколько тебе лет?", g12: "1–2 года", g23: "2–3 года", g34: "3–4 года", g46: "4–6 лет", sounds: "Кто это?", tapAny: "Нажми на любого!", small: "2–3 года", big: "3–5 лет", find2: "Покажи", match: "Цвет к цвету",
     sameColor: "Найди такой же цвет!", count3: "Раз, два, три", size: "Большой и маленький", findBig: "Где большой?", findSmall: "Где маленький?",
-    where: "Где котик?", add: "Сложи", addQ: "Сколько будет вместе?", group: "Группа", tapCount: "Нажимай и считай!",
+    where: "Где котик?", add: "Сложи", addQ: "Сколько будет вместе?", group: "Группа", tapCount: "Нажимай и считай!", hubQ: "Во что играем?", learn: "Учимся", learnS: "Короткие игры: счёт, цвета, фигуры", story: "История", storyS: "3D-приключение с другом", repeat: "Повтори", hint: "Покажи",
     hide: "Прятки", race: "Кто первый?", dots: "Точки", shapes3d: "3D-фигуры", order: "Сравни", trace: "Пиши цифры", spot: "Формы в картинке",
     openAll: "Открой все листочки!", winner: "Кто пришёл", start: "Начни с зелёной точки", write: "Напиши цифру", erase: "Стереть",
     sortQ: "Нажимай от самого маленького к самому большому!", biggest: "Где самый большой?", smallest: "Где самый маленький?", longest: "Где самая длинная гусеница?", shortest: "Где самая короткая гусеница?",
@@ -99,7 +117,7 @@ const T = {
     parentNote: "Keine Werbung, keine Käufe. Nichts wird ins Internet gesendet. Nach dem Spiel gibt es eine kleine Aufgabe im echten Leben — macht sie zusammen.",
     reset: "Sterne zurücksetzen", sound: "Sprachausgabe", howOld: "Wie alt bist du?", g12: "1–2 Jahre", g23: "2–3 Jahre", g34: "3–4 Jahre", g46: "4–6 Jahre", sounds: "Wer ist das?", tapAny: "Tippe auf ein Tier!", small: "2–3 Jahre", big: "3–5 Jahre", find2: "Zeig mal", match: "Gleiche Farbe",
     sameColor: "Finde die gleiche Farbe!", count3: "Eins, zwei, drei", size: "Groß und klein", findBig: "Wo ist das große?", findSmall: "Wo ist das kleine?",
-    where: "Wo ist die Katze?", add: "Plus", addQ: "Wie viele sind es zusammen?", group: "Gruppe", tapCount: "Tippe und zähle!",
+    where: "Wo ist die Katze?", add: "Plus", addQ: "Wie viele sind es zusammen?", group: "Gruppe", tapCount: "Tippe und zähle!", hubQ: "Was spielen wir?", learn: "Lernen", learnS: "Kurze Spiele: Zählen, Farben, Formen", story: "Geschichte", storyS: "3D-Abenteuer mit einem Freund", repeat: "Nochmal hören", hint: "Zeig mal",
     hide: "Versteckt", race: "Wer ist Erster?", dots: "Punkte", shapes3d: "3D-Formen", order: "Vergleiche", trace: "Zahlen schreiben", spot: "Formen im Bild",
     openAll: "Dreh alle Blätter um!", winner: "Wer ist", start: "Fang beim grünen Punkt an", write: "Schreib die Zahl", erase: "Löschen",
     sortQ: "Tippe vom kleinsten zum größten!", biggest: "Wo ist das größte?", smallest: "Wo ist das kleinste?", longest: "Wo ist die längste Raupe?", shortest: "Wo ist die kürzeste Raupe?",
@@ -108,7 +126,9 @@ const T = {
 const t = (k) => T[lang][k];
 let voiceOn = LS.get("voice", true);
 function say(text) {
-  if (!voiceOn || !("speechSynthesis" in window)) return;
+  if (!voiceOn) return;
+  try { if (window.AndroidTTS) { AndroidTTS.speak(String(text), lang, 1.15); return; } } catch {}   // the app: Android's own voice
+  if (!("speechSynthesis" in window)) return;
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = lang === "ru" ? "ru-RU" : "de-DE"; u.rate = 0.9; u.pitch = 1.15; speechSynthesis.speak(u); } catch {}
 }
 function addStar(n = 1) { stars += n; LS.set("stars", stars); const s = $("#stars"); if (s) s.textContent = "⭐ " + stars; }
@@ -182,6 +202,17 @@ function solid(k, c) {
   if (k === "cone") return `<svg class="shape" viewBox="0 0 100 100">${g}<path d="M50 8 L80 82 A30 9 0 0 1 20 82Z" fill="url(#g${k})"/></svg>`;
   return `<svg class="shape" viewBox="0 0 100 100" fill="${c}">${SVG[k]}</svg>`;
 }
+/** Digits as one finger-stroke each (300×300 board), start = first point. */
+const DIGITS = ["M150 45 C95 45 75 105 75 150 C75 195 95 255 150 255 C205 255 225 195 225 150 C225 105 205 45 150 45",
+  "M105 95 L165 45 L165 255",
+  "M85 100 C90 58 125 44 152 45 C195 47 218 80 210 118 C202 155 125 210 85 255 L222 255",
+  "M85 78 C110 42 200 36 205 96 C207 132 175 147 140 147 C185 147 220 165 218 205 C215 255 122 268 80 228",
+  "M180 255 L180 45 L75 188 L230 188",
+  "M215 45 L108 45 L96 140 C130 118 210 115 215 190 C218 250 140 270 85 236",
+  "M200 62 C172 40 105 40 88 115 C76 175 88 255 150 255 C198 255 220 220 218 188 C215 145 182 128 150 128 C112 128 88 150 84 178",
+  "M80 45 L222 45 L132 255",
+  "M150 148 C104 140 92 112 93 93 C96 57 125 45 150 45 C175 45 204 57 207 93 C208 112 196 140 150 148 C98 156 82 188 83 206 C86 240 116 255 150 255 C184 255 214 240 217 206 C218 188 202 156 150 148",
+  "M214 118 C208 70 180 45 150 45 C112 45 86 72 86 100 C86 138 114 152 150 152 C184 152 208 136 214 118 C220 195 190 250 102 250"];
 /** Pictures built from shapes: [kind, svg]. */
 const PICTURES = [
   [["square", '<rect x="30" y="48" width="40" height="40" fill="#FFB86B"/>'], ["triangle", '<polygon points="24,48 50,24 76,48" fill="#E05A5A"/>'], ["rect", '<rect x="45" y="68" width="10" height="20" fill="#8B5A2B"/>'],
@@ -197,19 +228,31 @@ const PICTURES = [
 ];
 
 // ---- screens ----
-function header(title, back) {
-  const h = el("div", "top");
-  if (back) { const b = el("button", "round", "🏠"); b.onclick = menu; b.setAttribute("aria-label", t("menu")); h.append(b); }
+function header(title, back, backTo = menu) {
+  const h = el("div", "top"); where = !back ? "hub" : backTo === menu ? "other" : "menu";
+  if (back) { const b = el("button", "round", "🏠"); b.onclick = backTo; b.setAttribute("aria-label", t("menu")); h.append(b); }
   h.append(el("div", "t", title));
   const s = el("div", "stars", "⭐ " + stars); s.id = "stars"; h.append(s);
   return h;
 }
-function leo(text) { const w = el("div", "leo"); w.append(el("img", null)); w.firstChild.src = "../icon.svg"; w.firstChild.alt = "Лео"; w.append(el("div", "bubble", text)); return w; }
+function leo(text, sayText) { const w = el("div", "leo"); w.append(el("img", null)); w.firstChild.src = "../icon.svg"; w.firstChild.alt = "Лео"; w.append(el("div", "bubble", text));
+  // 🔊 the voice helper: tap to hear again what the game wants
+  const b = el("button", "say", "🔊"); b.setAttribute("aria-label", t("repeat")); b.onclick = () => { const v = voiceOn; voiceOn = true; say(sayText || text.replace(/<[^>]+>/g, "")); voiceOn = v; }; w.append(b); return w; }
 
 /** Android back button: from a game or the parents page → menu; on the menu → "menu" (the app shows how to leave). */
-window.goBack = () => { if (!document.querySelector("#app .top .round")) return "menu"; menu(); return "ok"; };
+window.goBack = () => { if (where === "hub") return "menu"; if (where === "menu") hub(); else menu(); return "ok"; };
+/** Two worlds: «Учимся» (short games) and «История» (3D story with your own hero and a friend). */
+let where = "hub";
+function hub() {
+  where = "hub"; const app = $("#app"); app.replaceChildren(header(t("title")));
+  app.append(leo(t("hubQ")));
+  const g = el("div", "hub");
+  const a = el("button", "game big", `<span class="e">🧮</span>${t("learn")}<small>${t("learnS")}</small>`); a.onclick = menu;
+  const b = el("button", "game big story", `<span class="e">🌈</span>${t("story")}<small>${t("storyS")}</small>`); b.onclick = () => location.href = "story.html";
+  g.append(a, b); app.append(g);
+}
 function menu() {
-  const app = $("#app"); app.replaceChildren(header(t("title")));
+  const app = $("#app"); app.replaceChildren(header(t("title"), true, hub));
   if (tooLong()) { app.append(leo(t("rest"))); say(t("rest")); return; }
   const setGroup = (k) => { group = k; LS.set("group", k); age = { g12: 1, g23: 2, g34: 3, g46: 5 }[k]; LS.set("age", age); };
   if (!GAMES[group]) {
@@ -249,7 +292,7 @@ function play(kind) {
     const prog = el("div", "prog", `<i style="width:${(round - 1) / total * 100}%"></i>`); app.append(prog);
     const st = el("div", "stage"); app.append(st);
     const q = build(kind);
-    st.append(leo(q.text)); say(q.say || q.text);
+    st.append(leo(q.text, q.say)); say(q.say || q.text);
     if (q.show) st.append(q.show);
     if (q.custom) { st.append(q.custom(() => { addStar(); setTimeout(next, 700); })); return; }
     const opts = el("div", "opts");
@@ -402,20 +445,38 @@ function build(kind) {
     const d = rnd(10);
     return { text: `${t("write")} ${d}! ${t("start")}.`, say: `${t("write")} ${lang === "ru" ? ["ноль", ...NUM.ru.slice(1)][d] : ["null", ...NUM.de.slice(1)][d]}. ${t("start")}.`, custom: (win) => {
       const S = 300, wrap = el("div", "stage"), cv = el("canvas", "tr"); cv.width = S; cv.height = S; const x = cv.getContext("2d");
+      // Our own stroke paths: the template, the start point and the «Покажи» demo all come from the same line.
+      const P = new Path2D(DIGITS[d]);
+      const svgNS = "http://www.w3.org/2000/svg", hs = document.createElementNS(svgNS, "svg"), sp = document.createElementNS(svgNS, "path");
+      hs.setAttribute("style", "position:absolute;width:0;height:0;overflow:hidden"); sp.setAttribute("d", DIGITS[d]); hs.append(sp); document.body.append(hs);
+      const L = sp.getTotalLength(), at = (f) => { const q = sp.getPointAtLength(f * L); return [q.x, q.y]; };
       const m = document.createElement("canvas"); m.width = S; m.height = S; const mx = m.getContext("2d");
-      mx.font = "900 270px Nunito, ui-rounded, system-ui, sans-serif"; mx.textAlign = "center"; mx.textBaseline = "middle"; mx.fillText(d, S / 2, S / 2 + 12);
+      mx.lineWidth = 40; mx.lineCap = "round"; mx.lineJoin = "round"; mx.stroke(P);
       const px = mx.getImageData(0, 0, S, S).data, pts = [];
       for (let yy = 0; yy < S; yy += 9) for (let xx = 0; xx < S; xx += 9) if (px[(yy * S + xx) * 4 + 3] > 128) pts.push([xx, yy, false]);
-      const base = () => { x.clearRect(0, 0, S, S); x.globalAlpha = 1; x.drawImage(m, 0, 0); x.globalCompositeOperation = "source-in"; x.fillStyle = "#EFE7D8"; x.fillRect(0, 0, S, S); x.globalCompositeOperation = "source-over";
-        const s0 = pts[0]; if (s0) { x.fillStyle = "#2EBD6B"; x.beginPath(); x.arc(s0[0], s0[1] + 6, 14, 0, 7); x.fill(); } };
-      base(); let last = null, done = false, inside = 0, outside = 0;
+      const base = () => { x.clearRect(0, 0, S, S); x.lineCap = "round"; x.lineJoin = "round"; x.lineWidth = 40; x.strokeStyle = "#EFE7D8"; x.stroke(P);
+        x.setLineDash([2, 14]); x.lineWidth = 4; x.strokeStyle = "#C9BBA2"; x.stroke(P); x.setLineDash([]);
+        const [sx, sy] = at(0); x.fillStyle = "#2EBD6B"; x.beginPath(); x.arc(sx, sy, 15, 0, 7); x.fill();
+        const [ax, ay] = at(Math.min(1, 40 / L)); const a = Math.atan2(ay - sy, ax - sx); x.save(); x.translate(sx, sy); x.rotate(a); x.fillStyle = "#fff";
+        x.beginPath(); x.moveTo(8, 0); x.lineTo(-4, -6); x.lineTo(-4, 6); x.fill(); x.restore(); };
+      base(); let last = null, done = false, inside = 0, outside = 0, demo = false;
       const pos = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * S / r.width, (e.clientY - r.top) * S / r.height]; };
-      const mark = ([a, b]) => { let near = false; pts.forEach(p => { const d = (p[0] - a) ** 2 + (p[1] - b) ** 2; if (d < 30 * 30) near = true; if (!p[2] && d < 22 * 22) p[2] = true; }); near ? inside++ : outside++; };
-      cv.onpointerdown = (e) => { cv.setPointerCapture(e.pointerId); last = pos(e); mark(last); };
-      cv.onpointermove = (e) => { if (!last || done) return; const p = pos(e); x.strokeStyle = "#4D96FF"; x.lineWidth = 26; x.lineCap = "round"; x.beginPath(); x.moveTo(...last); x.lineTo(...p); x.stroke(); last = p; mark(p); };
-      cv.onpointerup = () => { last = null; if (done) return; if (pts.filter(p => p[2]).length / pts.length > 0.8 && outside < inside * 0.35) { done = true; say(t("great")); win(); } };
-      const er = el("button", "pill", "🧽 " + t("erase")); er.onclick = () => { pts.forEach(p => p[2] = false); inside = outside = 0; base(); };
-      wrap.append(cv, er); return wrap;
+      const mark = ([a, b]) => { let near = false; pts.forEach(p => { const dd = (p[0] - a) ** 2 + (p[1] - b) ** 2; if (dd < 30 * 30) near = true; if (!p[2] && dd < 22 * 22) p[2] = true; }); near ? inside++ : outside++; };
+      cv.onpointerdown = (e) => { if (demo) return; cv.setPointerCapture(e.pointerId); last = pos(e); mark(last); };
+      cv.onpointermove = (e) => { if (!last || done || demo) return; const p = pos(e); x.strokeStyle = "#4D96FF"; x.lineWidth = 26; x.lineCap = "round"; x.beginPath(); x.moveTo(...last); x.lineTo(...p); x.stroke(); last = p; mark(p); };
+      cv.onpointerup = () => { last = null; if (done || demo) return; if (pts.filter(p => p[2]).length / pts.length > 0.8 && outside < inside * 0.35) { done = true; hs.remove(); say(t("great")); win(); } };
+      const clear = () => { pts.forEach(p => p[2] = false); inside = outside = 0; base(); };
+      // 💡 demo: a finger draws the digit slowly from the green dot, then the board is cleared for the child.
+      const show = () => { if (demo) return; demo = true; clear(); say(lang === "ru" ? "Смотри!" : "Schau mal!"); const t0 = performance.now(), dur = 2600;
+        const step = (now) => { const f = Math.min(1, (now - t0) / dur); base(); x.save(); x.strokeStyle = "#FF9F1C"; x.lineWidth = 26; x.lineCap = "round"; x.lineJoin = "round";
+          x.beginPath(); for (let k = 0; k <= 60; k++) { const [qx, qy] = at(f * k / 60); k ? x.lineTo(qx, qy) : x.moveTo(qx, qy); } x.stroke(); x.restore();
+          const [fx, fy] = at(f); x.font = "44px sans-serif"; x.textAlign = "center"; x.fillText("👆", fx + 6, fy + 40);
+          if (f < 1) requestAnimationFrame(step); else setTimeout(() => { demo = false; clear(); say(t("start")); }, 700); };
+        requestAnimationFrame(step); };
+      const row = el("div", "row"); row.style.justifyContent = "center";
+      const hb = el("button", "pill on", "💡 " + t("hint")); hb.onclick = show;
+      const er = el("button", "pill", "🧽 " + t("erase")); er.onclick = clear; row.append(hb, er);
+      wrap.append(cv, row); return wrap;
     } };
   }
   // memory
@@ -461,7 +522,7 @@ function parents() {
   app.append(p);
 }
 document.documentElement.lang = lang;
-menu();
+location.hash === "#learn" ? menu() : hub();
 </script>
 </body>
 </html>
