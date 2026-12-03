@@ -411,13 +411,6 @@ function renderPayments(out) {
     out.append(box);
   }
 
-  const up = cs.flatMap(c => occurrences(c, TODAY, addDays(TODAY, 60)).map(d => ({ c, d }))).sort((a, b) => a.d.localeCompare(b.d));
-  const g0 = el("div", "group"); g0.append(el("h3", null, "Списания в ближайшие 60 дней")); out.append(g0);
-  const box = el("div", "list");
-  up.forEach(({ c, d }) => { const r = el("div", "row"); const gg = el("div", "grow"); gg.append(el("div", null, fmt(d)), el("div", "muted small", c.name)); gg.onclick = () => editContract(c); r.append(gg, el("span", "amt" + (c.amount == null ? " missing" : ""), eur(c.amount))); box.append(r); });
-  if (!up.length) box.append(el("div", "row muted", "Списаний не ожидается."));
-  out.append(box);
-
   INTERVALS.slice(1).concat([INTERVALS[0]]).forEach(([iv, title]) => {
     const list = cs.filter(c => iv === 0 ? ![1, 3, 6, 12].includes(c.interval) : c.interval === iv).sort((a, b) => a.name.localeCompare(b.name));
     if (!list.length) return;
