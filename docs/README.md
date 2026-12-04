@@ -25,8 +25,9 @@
 | Игры «Учимся» | `kids/index.html` | работает | 4 возрастные группы, RU/DE, офлайн, выбор голоса, «Голос мамы», герой по фото |
 | История «Звёзды для Лео» | `kids/story.html`, `kids/lib/` | черновик | Первая 3D-история (three.js r160), пока одна |
 | Озвучка | `kids/voice.js` | работает | Синтез речи браузера или Android |
+| BauWunder & Museum | `bauwunder/` (вход — третья кнопка в меню «Лео учит») | черновик (MVP) | Отдельная игра на немецком: магазин, сборка самолёта, музей, сказки. Голос — общий `kids/voice.js`, 3D — `kids/lib/` |
 
-Файлы `kids/` совпадают с `app/src/main/assets/kids/` в репозитории `my-app`.
+Файлы `kids/` и `bauwunder/` совпадают с `app/src/main/assets/kids/` и `app/src/main/assets/bauwunder/` в репозитории `my-app`.
 
 ## Общее и личное на Google Drive
 

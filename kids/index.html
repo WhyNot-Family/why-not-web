@@ -86,8 +86,10 @@ svg.shape{width:clamp(90px,min(25vw,14vh),160px);height:clamp(90px,min(25vw,14vh
 .game{font-size:clamp(17px,min(4.6vw,2.6vh),26px)}.game .e{font-size:clamp(48px,min(13vw,7vh),84px)}
 /* hub: two big doors */
 .hub{display:grid;gap:16px;flex:1;align-content:center}
-.game.big{padding:4vh 16px;font-size:clamp(26px,min(7vw,4vh),40px)}.game.big .e{font-size:clamp(70px,min(20vw,11vh),120px)}
+.game.big{padding:2.4vh 16px;font-size:clamp(24px,min(6.5vw,3.6vh),40px)}.game.big .e{font-size:clamp(52px,min(16vw,8vh),110px)}
+@media (max-height:720px){.hub{gap:10px}.game.big{padding:1.4vh 12px}.game.big .e{font-size:clamp(44px,7vh,80px);margin-bottom:2px}}
 .game.story{background:linear-gradient(135deg,#FFE58A,#FFB4D6 55%,#A9D8FF);}
+.game.bw{background:linear-gradient(135deg,#FFD58A,#FFB066 55%,#C9B2FF);}
 canvas.tr{width:min(92vw,52vh);height:min(92vw,52vh)}
 .prog{height:clamp(12px,1.6vh,18px)}
 .task{font-size:clamp(18px,min(5vw,2.8vh),28px)}
@@ -115,7 +117,7 @@ const T = {
     parentNote: "Без рекламы и покупок. Ничего не отправляется в интернет. После игры — маленькое задание в жизни: сделайте его вместе.",
     reset: "Сбросить звёзды", sound: "Озвучка", howOld: "Сколько тебе лет?", g12: "1–2 года", g23: "2–3 года", g34: "3–4 года", g46: "4–6 лет", sounds: "Кто это?", tapAny: "Нажми на любого!", small: "2–3 года", big: "3–5 лет", find2: "Покажи", match: "Цвет к цвету",
     sameColor: "Найди такой же цвет!", count3: "Раз, два, три", size: "Большой и маленький", findBig: "Где большой?", findSmall: "Где маленький?",
-    where: "Где котик?", add: "Сложи", addQ: "Сколько будет вместе?", group: "Группа", tapCount: "Нажимай и считай!", hubQ: "Во что играем?", learn: "Учимся", learnS: "Короткие игры: счёт, цвета, фигуры", story: "История", storyS: "3D-приключение с другом", repeat: "Повтори", hint: "Покажи",
+    where: "Где котик?", add: "Сложи", addQ: "Сколько будет вместе?", group: "Группа", tapCount: "Нажимай и считай!", hubQ: "Во что играем?", learn: "Учимся", learnS: "Короткие игры: счёт, цвета, фигуры", story: "История", storyS: "3D-приключение с другом", bw: "BauWunder и музей", bwS: "Строим самолёт и чиним музей (по-немецки)", repeat: "Повтори", hint: "Покажи",
     hide: "Прятки", race: "Кто первый?", dots: "Точки", shapes3d: "3D-фигуры", order: "Сравни", trace: "Пиши цифры", spot: "Формы в картинке",
     openAll: "Открой все листочки!", winner: "Кто пришёл", start: "Начни с зелёной точки", write: "Напиши цифру", erase: "Стереть",
     sortQ: "Нажимай от самого маленького к самому большому!", biggest: "Где самый большой?", smallest: "Где самый маленький?", longest: "Где самая длинная гусеница?", shortest: "Где самая короткая гусеница?",
@@ -127,7 +129,7 @@ const T = {
     parentNote: "Keine Werbung, keine Käufe. Nichts wird ins Internet gesendet. Nach dem Spiel gibt es eine kleine Aufgabe im echten Leben — macht sie zusammen.",
     reset: "Sterne zurücksetzen", sound: "Sprachausgabe", howOld: "Wie alt bist du?", g12: "1–2 Jahre", g23: "2–3 Jahre", g34: "3–4 Jahre", g46: "4–6 Jahre", sounds: "Wer ist das?", tapAny: "Tippe auf ein Tier!", small: "2–3 Jahre", big: "3–5 Jahre", find2: "Zeig mal", match: "Gleiche Farbe",
     sameColor: "Finde die gleiche Farbe!", count3: "Eins, zwei, drei", size: "Groß und klein", findBig: "Wo ist das große?", findSmall: "Wo ist das kleine?",
-    where: "Wo ist die Katze?", add: "Plus", addQ: "Wie viele sind es zusammen?", group: "Gruppe", tapCount: "Tippe und zähle!", hubQ: "Was spielen wir?", learn: "Lernen", learnS: "Kurze Spiele: Zählen, Farben, Formen", story: "Geschichte", storyS: "3D-Abenteuer mit einem Freund", repeat: "Nochmal hören", hint: "Zeig mal",
+    where: "Wo ist die Katze?", add: "Plus", addQ: "Wie viele sind es zusammen?", group: "Gruppe", tapCount: "Tippe und zähle!", hubQ: "Was spielen wir?", learn: "Lernen", learnS: "Kurze Spiele: Zählen, Farben, Formen", story: "Geschichte", storyS: "3D-Abenteuer mit einem Freund", bw: "BauWunder & Museum", bwS: "Flugzeug bauen, Museum reparieren", repeat: "Nochmal hören", hint: "Zeig mal",
     hide: "Versteckt", race: "Wer ist Erster?", dots: "Punkte", shapes3d: "3D-Formen", order: "Vergleiche", trace: "Zahlen schreiben", spot: "Formen im Bild",
     openAll: "Dreh alle Blätter um!", winner: "Wer ist", start: "Fang beim grünen Punkt an", write: "Schreib die Zahl", erase: "Löschen",
     sortQ: "Tippe vom kleinsten zum größten!", biggest: "Wo ist das größte?", smallest: "Wo ist das kleinste?", longest: "Wo ist die längste Raupe?", shortest: "Wo ist die kürzeste Raupe?",
@@ -257,7 +259,9 @@ function hub() {
   const g = el("div", "hub");
   const a = el("button", "game big", `<span class="e">🧮</span>${t("learn")}<small>${t("learnS")}</small>`); a.onclick = menu;
   const b = el("button", "game big story", `<span class="e">🌈</span>${t("story")}<small>${t("storyS")}</small>`); b.onclick = () => location.href = "story.html";
-  g.append(a, b); app.append(g);
+  // Отдельный модуль: BauWunder & Museum (../bauwunder/), своя игра со своим прогрессом.
+  const c = el("button", "game big bw", `<span class="e">🏗️</span>${t("bw")}<small>${t("bwS")}</small>`); c.onclick = () => location.href = "../bauwunder/index.html";
+  g.append(a, b, c); app.append(g);
 }
 function menu() {
   const app = $("#app"); app.replaceChildren(header(t("title"), true, hub));
