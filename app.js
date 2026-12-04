@@ -89,10 +89,28 @@ async function api(method, url, body, type) {
   return text ? JSON.parse(text) : null;
 }
 const q = encodeURIComponent;
-async function findAll(name) {
-  const r = await api("GET", "https://www.googleapis.com/drive/v3/files?q=" + q(`name = '${name}' and trashed = false`) + "&orderBy=" + q("modifiedTime desc") + "&fields=" + q("files(id,modifiedTime)"));
-  return (r.files || []).map(f => f.id);
+/* Personal vs family: each person signs in with their own Google account.
+   Personal (tasks and notes): only my own files ('me' in owners), new file in my own «Мои задачи» folder or my Drive root.
+   Family (payments, cards): files shared with me count too, new file in «Why Not — семья» (may be the partner's shared folder).
+   Duplicates are trashed only if ownedByMe; someone else's file is never touched. */
+const SHARED = { tasks: false, payments: true, cards: true };
+const FOLDER = { personal: "Мои задачи", family: "Why Not — семья" };
+async function findAll(mod) {
+  const mine = SHARED[mod] ? "" : " and 'me' in owners";
+  const r = await api("GET", "https://www.googleapis.com/drive/v3/files?q=" + q(`name = '${C.files[mod]}' and trashed = false${mine}`) + "&orderBy=" + q("modifiedTime desc") + "&fields=" + q("files(id,modifiedTime,ownedByMe)"));
+  return r.files || [];
 }
+async function folderId(mod) {
+  const name = SHARED[mod] ? FOLDER.family : FOLDER.personal, mine = SHARED[mod] ? "" : " and 'me' in owners";
+  const r = await api("GET", "https://www.googleapis.com/drive/v3/files?q=" + q(`name = '${name}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false${mine}`) + "&pageSize=1&fields=" + q("files(id)"));
+  return ((r.files || [])[0] || {}).id || null;
+}
+async function create(mod) {
+  const meta = { name: C.files[mod], mimeType: "application/json" }, folder = await folderId(mod);
+  if (folder) meta.parents = [folder];
+  return (await api("POST", "https://www.googleapis.com/drive/v3/files?fields=id", JSON.stringify(meta))).id;
+}
+const trashOld = (files) => files.slice(1).filter(f => f.ownedByMe).forEach(f => trash(f.id));
 async function download(id) { return api("GET", "https://www.googleapis.com/drive/v3/files/" + id + "?alt=media"); }
 async function upload(id, obj) { return api("PATCH", "https://www.googleapis.com/upload/drive/v3/files/" + id + "?uploadType=media", JSON.stringify(obj, null, 1)); }
 async function trash(id) { try { await api("PATCH", "https://www.googleapis.com/drive/v3/files/" + id, JSON.stringify({ trashed: true })); } catch {} }
@@ -117,10 +135,11 @@ function mergeData(mod, a, b) {
 }
 
 async function loadModule(mod) {
-  const ids = await findAll(C.files[mod]);
-  if (!ids.length) { state[mod] = null; return; }
-  ids.slice(1).forEach(trash);
-  state[mod] = { id: ids[0], data: await download(ids[0]) };
+  const files = await findAll(mod);
+  // No file yet: start empty; the file is created on the first change (mutate).
+  if (!files.length) { state[mod] = { id: null, data: Object.fromEntries(COLL[mod].map(c => [c, []])) }; return; }
+  trashOld(files);
+  state[mod] = { id: files[0].id, data: await download(files[0].id) };
 }
 
 async function loadAll(force) {
@@ -136,15 +155,16 @@ async function loadAll(force) {
 
 /** Change items locally, then: newest file → merge → write back in place. */
 async function mutate(mod, fn) {
-  const s = state[mod]; if (!s) { toast("Файл ещё не создан — открой модуль в приложении на телефоне"); return; }
+  const s = state[mod]; if (!s) { toast("Данные ещё не загружены — нажми ⟳"); return; }
   const local = JSON.parse(JSON.stringify(s.data));
   fn(local);
   state[mod] = { id: s.id, data: local }; render();
   try {
-    const ids = await findAll(C.files[mod]);
-    let id = ids[0] || s.id, remote = null;
-    if (ids[0]) remote = await download(ids[0]);
-    ids.slice(1).forEach(trash);
+    const files = await findAll(mod);
+    let id = files.length ? files[0].id : s.id, remote = null;
+    if (files.length) remote = await download(files[0].id);
+    trashOld(files);
+    if (!id) id = await create(mod);
     const merged = mergeData(mod, local, remote);
     await upload(id, merged);
     state[mod] = { id, data: merged }; render();
