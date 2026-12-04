@@ -108,6 +108,18 @@ input{font:inherit}
 canvas.c3d{width:100%;height:100%;display:block;touch-action:none}
 .stage3d{position:relative;flex:1;min-height:clamp(200px,34vh,520px);border-radius:26px;overflow:hidden;background:radial-gradient(circle at 50% 30%,#fff,#FFE9C6);box-shadow:0 5px 0 #0001}
 .stage3d.museum{background:linear-gradient(#EDE7F8,#F8F4FF 62%,#CDB8A0 62%)}
+.stage3d.scene{flex:none;height:clamp(220px,40vh,560px);background:linear-gradient(#DDF0FF,#FFF6E6 70%)}
+.stage3d.scene.tall{height:clamp(240px,52vh,640px)}
+.stage3d.museum.scene{background:linear-gradient(#EDE7F8,#F8F4FF 62%,#CDB8A0 62%)}
+.stage3d canvas{touch-action:none}
+.silh{display:grid;place-items:center;height:clamp(110px,22vh,260px);background:#FFF8E8;border-radius:24px;box-shadow:inset 0 -6px 0 #0001}
+.silh svg{height:85%;width:auto;filter:brightness(0) opacity(.8);transition:filter .6s}
+.silh.lit svg{filter:none}
+.patrow{display:flex;gap:2%;justify-content:center;align-items:center;flex-wrap:nowrap}
+.patrow .pc{flex:1;max-width:16vh;aspect-ratio:1/1;background:var(--card);border-radius:18px;display:grid;place-items:center;padding:clamp(4px,1vh,10px);box-shadow:0 4px 0 #0002;font:800 clamp(28px,6vh,60px) system-ui;color:#C98B2B}
+.patrow .pc.gap{border:4px dashed #E9B25A;background:#FFF8E8;box-shadow:none}
+.patrow .pc svg{width:100%;height:100%;display:block}
+.patrow .pc{min-width:0;height:auto}
 /* Карта */
 .map{position:relative;flex:1;min-height:clamp(260px,46vh,700px);border-radius:26px;overflow:hidden;box-shadow:0 5px 0 #0001;background:#9ED58B}
 .map>svg{position:absolute;inset:0;width:100%;height:100%}
@@ -187,7 +199,7 @@ input[type=range]{width:min(70vw,320px);accent-color:var(--o)}
 <script src="../kids/voice.js"></script>
 <script src="js/art.js"></script>
 <script src="js/core.js"></script>
-<script src="js/three3d.js"></script>
+<script src="js/three3d.js"></script><script src="js/scenes3d.js"></script>
 <script src="js/screens.js"></script>
 <script src="js/games.js"></script>
 <script>BW.start();</script>

@@ -11,14 +11,16 @@
   const mat = (c, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: .65, metalness: .05, flatShading: false }, o || {}));
 
   /** Сцена в контейнере. build(scene) → объект, update(t, dt, obj) — анимация. Возвращает {obj, dispose}. */
-  function mount(box, build, update, camPos) {
+  /** opt: {lookAt:[x,y,z], noDrag, onTap(id, object)} — onTap получает userData.pick ближайшего задетого объекта. */
+  function mount(box, build, update, camPos, opt) {
+    opt = opt || {};
     const THREE = window.THREE;
     const canvas = document.createElement("canvas"); canvas.className = "c3d"; box.append(canvas);
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     const scene = new THREE.Scene();
-    const cam = new THREE.PerspectiveCamera(35, 1, .1, 100); cam.position.set(...(camPos || [0, 1.4, 6])); cam.lookAt(0, .9, 0);
+    const cam = new THREE.PerspectiveCamera(35, 1, .1, 100); cam.position.set(...(camPos || [0, 1.4, 6])); cam.lookAt(...(opt.lookAt || [0, .9, 0]));
     scene.add(new THREE.HemisphereLight(0xffffff, 0xC9A57A, 1.6));
     const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(3, 6, 5); scene.add(sun);
     const obj = build(scene, THREE);
@@ -26,14 +28,25 @@
     function size() { const w = box.clientWidth || 300, h = box.clientHeight || 300; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
     const ro = new ResizeObserver(size); ro.observe(box); size();
     // пальцем можно покрутить модель
-    canvas.addEventListener("pointerdown", (e) => { drag = e.clientX; canvas.setPointerCapture(e.pointerId); });
+    let down = null; const ray = new THREE.Raycaster();
+    canvas.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; if (!opt.noDrag) { drag = e.clientX; canvas.setPointerCapture(e.pointerId); } });
     canvas.addEventListener("pointermove", (e) => { if (drag == null) return; spinY += (e.clientX - drag) * .012; drag = e.clientX; });
-    canvas.addEventListener("pointerup", () => drag = null); canvas.addEventListener("pointercancel", () => drag = null);
+    canvas.addEventListener("pointerup", (e) => {
+      drag = null;
+      if (down && opt.onTap && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 10) {
+        const r = canvas.getBoundingClientRect();
+        ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), cam);
+        const hit = ray.intersectObjects(obj.pickables || scene.children, true).find(h => { let o = h.object; while (o && !o.userData.pick) o = o.parent; return o; });
+        if (hit) { let o = hit.object; while (!o.userData.pick) o = o.parent; opt.onTap(o.userData.pick, o); }
+      }
+      down = null;
+    });
+    canvas.addEventListener("pointercancel", () => { drag = null; down = null; });
     function loop(now) {
       if (dead) return; raf = requestAnimationFrame(loop);
       if (document.hidden) return;
       const dt = Math.min(.05, (now - last) / 1000); last = now;
-      if (obj.root) obj.root.rotation.y += spinY * .2, spinY *= .8;
+      if (obj.root && !opt.noDrag) obj.root.rotation.y += spinY * .2, spinY *= .8;
       update && update(now / 1000, dt, obj, drag != null);
       renderer.render(scene, cam);
     }
@@ -44,7 +57,7 @@
       renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) {} canvas.remove();
     }
     BW.onLeave(dispose);
-    return { obj, dispose, cam };
+    return { obj, dispose, cam, canvas };
   }
 
   // ---------------- Аватар (TASK-006) ----------------
@@ -135,4 +148,5 @@
       }, mode === "show" ? [0, 2.2, 6.4] : [0, 1.8, 7]);
     } catch (e) { box.innerHTML = ART.planeWhole(colorIdx); return null; }
   };
+  BW._3d = { mount, mat, hex, buildPlane, buildAvatar };
 })();

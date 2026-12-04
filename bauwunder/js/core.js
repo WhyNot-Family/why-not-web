@@ -37,7 +37,7 @@
       play: "Spielen", parents: "Elternbereich", map: "Karte", shop: "Baumarkt", site: "Baustelle", museum: "Museum", stories: "Geschichten",
       locked: "Noch geschlossen.", needStars: "Sammle {n} Sterne im Baumarkt!", needPlane: "Baue zuerst das Flugzeug auf der Baustelle!",
       mapHi: "Wohin gehen wir, {name}?", shopHi: "Willkommen im Baumarkt! Tippe auf die Sachen.", siteHi: "Hier auf der Baustelle bauen wir ein Flugzeug!", museumHi: "Willkommen im Museum der Technik!",
-      find: "Finde es", findS: "Werkzeug suchen", memory: "Memory", memoryS: "Paare finden", more: "Mehr oder weniger", moreS: "Zählen", build: "Flugzeug bauen", buildS: "Teile zusammenstecken",
+      find: "Finde es", findS: "Werkzeug suchen", memory: "Memory", memoryS: "Paare finden", more: "Mehr oder weniger", moreS: "Zählen", shadow: "Schatten", shadowS: "Wer ist das?", shadowQ: "Wessen Schatten ist das?", pattern: "Muster", patternS: "Was kommt dann?", patternQ: "Was kommt als Nächstes?", build: "Flugzeug bauen", buildS: "Teile zusammenstecken",
       parts: "Teilekiste", partsS: "Alle Teile ansehen", repair: "Reparieren", repairS: "Ausstellungsstücke reparieren", hall: "Technik-Halle", hallS: "Ausstellung ansehen",
       level: "Level", moves: "Züge: {n}", whereMore: "Wo ist mehr?", whereLess: "Wo ist weniger?", findIt: "Finde {akk}!", findPairs: "Finde die Paare!",
       dragPart: "Zieh die Teile an die richtige Stelle!", paintQ: "Welche Farbe soll dein Flugzeug haben?", planeDone: "Dein Flugzeug ist fertig!", toMuseum: "Ins Museum bringen",
@@ -245,6 +245,8 @@
     { id: "repair", text: "Repariere ein Ausstellungsstück im Museum.", goal: 1, prog: () => cnt(BW.S.repaired), reward: "🔧" },
     { id: "more", text: "Spiele »Mehr oder weniger« bis Level 3.", goal: 3, prog: () => cnt(BW.S.stars.more), reward: "🧮" },
     { id: "story", text: "Hör dir eine Geschichte an.", goal: 1, prog: () => Object.values(BW.S.stories).filter(s => s.done).length, reward: "📖" },
+    { id: "shadow", text: "Spiele »Schatten« im Baumarkt.", goal: 1, prog: () => cnt(BW.S.stars.shadow), reward: "🔦" },
+    { id: "pattern", text: "Spiele »Muster« auf der Baustelle.", goal: 1, prog: () => cnt(BW.S.stars.pattern), reward: "🧩" },
   ];
   BW.currentQuest = () => BW.QUESTS.find(q => !BW.S.quests[q.id]) || null;
   /** Проверяет задания: выполненные отмечаются, за каждое — наклейка (награда) и поздравление лисы. */

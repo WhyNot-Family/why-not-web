@@ -107,6 +107,10 @@
       <path d="M26 64l16-26h26l6 26M42 38l8 26 18-26M50 64H26" stroke="#5CC98A" stroke-width="5" fill="none" stroke-linejoin="round"/><path d="M38 32h10M66 30l4-6h8" stroke="#3B3F4A" stroke-width="5" stroke-linecap="round"/>`,
     lamp: (ok, spin) => `<rect x="40" y="76" width="20" height="10" rx="3" fill="#8C96A8"/><rect x="28" y="86" width="44" height="6" rx="3" fill="#6E7788"/><path d="M50 76V58" stroke="#6E7788" stroke-width="4"/><rect x="42" y="50" width="16" height="10" rx="2" fill="#AEB7C6"/>
       ${ok ? `<g class="${spin ? "lit" : ""}"><path d="M50 12c-14 0-22 10-22 20 0 8 6 12 9 18h26c3-6 9-10 9-18 0-10-8-20-22-20z" fill="${spin ? "#FFE36E" : "#F4F1E6"}" stroke="#E3C200" stroke-width="2"/><path d="M44 46c0-8 2-12 6-16 4 4 6 8 6 16" stroke="#C99A00" stroke-width="2" fill="none"/></g>` : `<path d="M50 12c-14 0-22 10-22 20 0 8 6 12 9 18h26c3-6 9-10 9-18 0-10-8-20-22-20z" fill="none" stroke="#0004" stroke-width="2.5" stroke-dasharray="5 4"/>`}`,
+    windmill: (ok, spin) => `<path d="M44 40h12l6 52H38z" fill="#fff" stroke="#C9C2D8" stroke-width="2"/><path d="M42 40l8-10 8 10z" fill="#FF6B6B"/><rect x="46" y="76" width="8" height="16" rx="3" fill="#C98B4E"/>
+      ${ok ? `<g class="${spin ? "spin" : ""}" style="transform-origin:50px 34px">${[0, 90, 180, 270].map(a => `<path d="M48 34L46 10h8l-2 24z" fill="#B983FF" transform="rotate(${a} 50 34)"/>`).join("")}</g>` : `<circle cx="50" cy="34" r="25" fill="none" stroke="#0004" stroke-width="2.5" stroke-dasharray="5 4"/>`}<circle cx="50" cy="34" r="4" fill="#FFC93C"/>`,
+    car: (ok, spin) => `<path d="M30 52l8-16h24l10 16z" fill="#FF8E8E"/><path d="M40 38h9v13h-15zM52 38h9l7 13H52z" fill="#BFE3FF"/><rect x="12" y="50" width="76" height="22" rx="9" fill="#FF6B6B"/><circle cx="84" cy="58" r="3" fill="#FFE36E"/>
+      <g class="${spin ? "spin" : ""}" style="transform-origin:70px 74px">${carWheel(70, 74)}</g>${ok ? `<g class="${spin ? "spin" : ""}" style="transform-origin:30px 74px">${carWheel(30, 74)}</g>` : `<circle cx="30" cy="74" r="11" fill="none" stroke="#0004" stroke-width="2.5" stroke-dasharray="5 4"/>`}`,
     plane: (ok, spin, color) => {
       const P = PAINT[color || 0];
       return `<g transform="translate(2 22) scale(.24)">${["gear", "tail", "fuselage", "cockpit", "wings"].map(k => PLANE[k].draw(P)).join("")}</g>` +
@@ -118,6 +122,7 @@
     for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; d += `<rect x="${cx - r * .18}" y="${cy - r - r * .28}" width="${r * .36}" height="${r * .5}" rx="2" fill="${c}" transform="rotate(${a * 180 / Math.PI} ${cx} ${cy})"/>`; }
     return d + `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${c}"/><circle cx="${cx}" cy="${cy}" r="${r * .35}" fill="#fff"/>`;
   }
+  function carWheel(cx, cy) { return `<circle cx="${cx}" cy="${cy}" r="10" fill="#2B2B3A"/><circle cx="${cx}" cy="${cy}" r="4.5" fill="#C3CBD8"/><rect x="${cx - .8}" y="${cy - 4.5}" width="1.6" height="9" fill="#6E7788"/>`; }
   function wheelPath(cx, cy, r) {
     return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#3B3F4A" stroke-width="5"/>${[0, 45, 90, 135].map(a => `<rect x="${cx - .8}" y="${cy - r}" width="1.6" height="${r * 2}" fill="#8C96A8" transform="rotate(${a} ${cx} ${cy})"/>`).join("")}<circle cx="${cx}" cy="${cy}" r="3" fill="#6E7788"/>`;
   }
@@ -128,6 +133,8 @@
     bikewheel: S("0 0 100 100", wheelPath(50, 50, 34).replace('stroke-width="5"', 'stroke-width="8"')),
     bulb: S("0 0 100 100", `<path d="M50 10c-18 0-28 12-28 26 0 10 8 16 11 24h34c3-8 11-14 11-24 0-14-10-26-28-26z" fill="#FFE36E" stroke="#E3C200" stroke-width="3"/><rect x="36" y="62" width="28" height="18" rx="4" fill="#AEB7C6"/><path d="M36 68h28M36 74h28" stroke="#6E7788" stroke-width="2"/>`),
     propeller: S("0 0 100 100", ITEM.propeller),
+    blades: S("0 0 100 100", [0, 90, 180, 270].map(a => `<path d="M47 50L44 12h12l-3 38z" fill="#B983FF" transform="rotate(${a} 50 50)"/>`).join("") + `<circle cx="50" cy="50" r="7" fill="#FFC93C"/>`),
+    carwheel: S("0 0 100 100", `<circle cx="50" cy="50" r="34" fill="#2B2B3A"/><circle cx="50" cy="50" r="15" fill="#C3CBD8"/>${[0, 60, 120].map(a => `<rect x="48" y="36" width="4" height="28" fill="#6E7788" transform="rotate(${a} 50 50)"/>`).join("")}`),
   };
   const EXHSVG = (id, ok, spin, color) => S("0 0 100 100", EXH[id](ok, spin, color));
 
