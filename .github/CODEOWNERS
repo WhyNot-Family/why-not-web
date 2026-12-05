@@ -1,0 +1,15 @@
+# Кто над чем работает — см. docs/WHO.md в репозитории my-app. Менять только через «обмен» (подтверждают оба).
+# Последнее совпавшее правило главнее. GitHub сам просит этих людей посмотреть Pull Request.
+
+# По умолчанию (А. Why Not и общее) — оба
+*              @alfarabikadyrbayev-hub @zarinayersain-hub
+
+# Б. Игры («Лео учит») — Зарина
+/kids/         @zarinayersain-hub
+
+# В. Просто — Аль-Фараби (появится как /prosto/)
+/prosto/       @alfarabikadyrbayev-hub
+
+# Правила — всегда оба
+/.github/      @alfarabikadyrbayev-hub @zarinayersain-hub
+/CLAUDE.md     @alfarabikadyrbayev-hub @zarinayersain-hub
