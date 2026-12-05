@@ -1,15 +1,22 @@
 # Кто над чем работает — см. docs/WHO.md в репозитории my-app. Менять только через «обмен» (подтверждают оба).
 # Последнее совпавшее правило главнее. GitHub сам просит этих людей посмотреть Pull Request.
+# Своё приложение владелец сливает сам; чужое и Общее — после «Approve» второго.
 
-# По умолчанию (А. Why Not и общее) — оба
+# Общее — оба
 *              @alfarabikadyrbayev-hub @zarinayersain-hub
 
-# Б. Игры («Лео учит») — Зарина
-/kids/         @zarinayersain-hub
+# Why Not — Аль-Фараби (синхронизация внутри app.js — Общее, см. CLAUDE.md)
+/index.html    @alfarabikadyrbayev-hub
+/style.css     @alfarabikadyrbayev-hub
+/app.js        @alfarabikadyrbayev-hub
 
-# В. Просто — Аль-Фараби (появится как /prosto/)
+# ALM — Аль-Фараби (если появится на сайте)
 /prosto/       @alfarabikadyrbayev-hub
 
-# Правила — всегда оба
+# Лео учит — Зарина
+/kids/         @zarinayersain-hub
+
+# Общее и правила — всегда оба
+/config.js     @alfarabikadyrbayev-hub @zarinayersain-hub
 /.github/      @alfarabikadyrbayev-hub @zarinayersain-hub
 /CLAUDE.md     @alfarabikadyrbayev-hub @zarinayersain-hub
