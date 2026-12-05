@@ -25,22 +25,32 @@
     app.append(BW.header(t("shop")));
     const b = el("div", "body");
     const fox = BW.fox(t("shopHi")); b.append(fox);
-    const shelf = el("div", "shelf");
+    let h3 = null; const shelf = el("div", "shelf");
+    const tapItem = (it, x) => {
+      BW.sfx.item(it.id); fox.setText(`<b>${esc(BW.Nom(it))}</b>`, BW.Nom(it) + "."); BW.later(() => BW.say(BW.Nom(it) + ".", 1.15), 350);
+      if (x) { x.classList.remove("pop"); void x.offsetWidth; x.classList.add("pop"); x.querySelector(".lb").textContent = BW.Nom(it); }
+      BW.pulse3d(h3, it.id);
+      if (!BW.S.seen[it.id]) { BW.S.seen[it.id] = true; BW.save(); if (x) x.classList.add("seen"); BW.markSeen3d(h3, it.id); if (Object.keys(BW.S.seen).length === 5) BW.later(BW.checkQuests, 1500); }
+    };
+    if (BW.has3d()) {
+      const st = el("div", "stage3d scene"); b.append(st);
+      requestAnimationFrame(() => {
+        h3 = BW._scene = BW.shop3d(st, (id) => {
+          if (id === "fox") { BW.foxMood3d(h3, "happy"); BW.say("Hallo! Ich bin Fini, der Fuchs. Tippe auf die Sachen im Regal!", 1.25); return; }
+          const it = itemById(id); if (it) { tapItem(it); BW.foxMood3d(h3, "wave"); }
+        });
+        if (!h3) { st.replaceWith(shelf); }
+      });
+    } else b.append(shelf);
     BW.ITEMS.forEach(it => {
       const x = el("button", "item" + (BW.S.seen[it.id] ? " seen" : ""), ART.item(it.id, "") + `<div class="lb">${BW.S.seen[it.id] ? esc(BW.Nom(it)) : ""}</div>`);
-      x.onclick = () => {
-        BW.sfx.item(it.id); x.classList.remove("pop"); void x.offsetWidth; x.classList.add("pop");
-        x.querySelector(".lb").textContent = BW.Nom(it); fox.setText(`<b>${esc(BW.Nom(it))}</b>`, BW.Nom(it) + ".");
-        BW.later(() => BW.say(BW.Nom(it) + ".", 1.15), 350);
-        if (!BW.S.seen[it.id]) { BW.S.seen[it.id] = true; BW.save(); x.classList.add("seen"); if (Object.keys(BW.S.seen).length === 5) BW.later(BW.checkQuests, 1500); }
-      };
-      shelf.append(x);
+      x.onclick = () => tapItem(it, x); shelf.append(x);
     });
-    b.append(shelf);
     const g = el("div", "tiles");
     g.append(tile(ART.item("hammer"), t("find"), t("findS"), "find", () => BW.go(levels, "find", t("find"), 5, gameFind)));
     g.append(tile(ART.item("wrench"), t("memory"), t("memoryS"), "memory", () => BW.go(levels, "memory", t("memory"), 3, gameMemory)));
     g.append(tile(ART.item("nails"), t("more"), t("moreS"), "more", () => BW.go(levels, "more", t("more"), 10, gameMore)));
+    g.append(tile(ART.item("paint").replace('class="ic"', 'class="ic" style="filter:brightness(0) opacity(.75)"'), t("shadow"), t("shadowS"), "shadow", () => BW.go(levels, "shadow", t("shadow"), 5, gameShadow)));
     b.append(g); app.append(b);
   };
 
@@ -73,6 +83,96 @@
             errs++; mistakes++; BW.sfx.no(); o.classList.remove("no"); void o.offsetWidth; o.classList.add("no"); BW.foxMood(fox, "think");
             BW.say(`Das ist ${BW.nom(it)}. ${BW.phrase("hint")}`, 1.25);
             if (errs >= 2) { opts.querySelector(`[data-id="${target.id}"]`).classList.add("glow"); fox.setText(esc(q), q, ART.item(target.id, "hintpic")); }
+          }
+        };
+        opts.append(o);
+      });
+    }
+    BW.later(next, 200);
+  }
+
+  // ======================= Schatten: какой предмет отбрасывает тень (5 уровней) =======================
+  function gameShadow(app, level) {
+    app.append(BW.header(`${t("shadow")} · ${t("level")} ${level}`));
+    const b = el("div", "body"); app.append(b);
+    const ROUNDS = 3, nOpts = level + 1; let round = 0, mistakes = 0, alive = true; BW.onLeave(() => alive = false);
+    const fox = BW.fox("", { speak: false }); b.append(fox);
+    const dots = el("div", "dots", Array.from({ length: ROUNDS }, () => "<i></i>").join("")); b.append(dots);
+    const sh = el("div", "silh"); b.append(sh);
+    const opts = el("div", "opts"); b.append(opts);
+    const used = [];
+    function next() {
+      if (!alive) return;
+      if (round >= ROUNDS) return BW.award("shadow", level, starsFor(mistakes), { again: () => BW.replace(gameShadow, level) });
+      dots.children[round].classList.add("on"); round++;
+      const target = BW.pick(BW.ITEMS.filter(i => !used.includes(i.id))); used.push(target.id); let errs = 0, solved = false;
+      const others = BW.shuffle(BW.ITEMS.filter(i => i.id !== target.id)).slice(0, nOpts - 1);
+      const q = t("shadowQ");
+      fox.setText(esc(q), q); BW.say(q, 1.25);
+      sh.classList.remove("lit"); sh.innerHTML = ART.item(target.id, "");
+      opts.replaceChildren();
+      opts.style.gridTemplateColumns = `repeat(${nOpts <= 4 ? nOpts : Math.ceil(nOpts / 2)},1fr)`;
+      BW.shuffle([target, ...others]).forEach(it => {
+        const o = el("button", "opt", ART.item(it.id, "")); o.dataset.id = it.id;
+        o.onclick = () => {
+          if (solved) return;
+          if (it.id === target.id) {
+            solved = true; o.classList.add("ok"); sh.classList.add("lit"); BW.sfx.ok(); BW.foxMood(fox, "happy");
+            BW.say(`${BW.Nom(it)}! ${BW.phrase("praise")}`, 1.2); BW.later(next, 1800);
+          } else {
+            errs++; mistakes++; BW.sfx.no(); o.classList.remove("no"); void o.offsetWidth; o.classList.add("no"); BW.foxMood(fox, "think");
+            BW.say(`Das ist ${BW.nom(it)}. ${BW.phrase("hint")}`, 1.25);
+            if (errs >= 2) opts.querySelector(`[data-id="${target.id}"]`).classList.add("glow");
+          }
+        };
+        opts.append(o);
+      });
+    }
+    BW.later(next, 200);
+  }
+
+  // ======================= Muster: что дальше в ряду (5 уровней) =======================
+  const PATTERNS = [
+    { p: "AB", show: 4, opts: 2 }, { p: "AB", show: 5, opts: 3 }, { p: "ABC", show: 5, opts: 3 },
+    { p: "AAB", show: 5, opts: 3 }, { p: "ABB", show: 5, opts: 4 },
+  ];
+  function gamePattern(app, level) {
+    const P = PATTERNS[level - 1];
+    app.append(BW.header(`${t("pattern")} · ${t("level")} ${level}`));
+    const b = el("div", "body"); app.append(b);
+    const ROUNDS = 3; let round = 0, mistakes = 0, alive = true; BW.onLeave(() => alive = false);
+    const fox = BW.fox("", { speak: false }); b.append(fox);
+    const dots = el("div", "dots", Array.from({ length: ROUNDS }, () => "<i></i>").join("")); b.append(dots);
+    const row = el("div", "patrow"); b.append(row);
+    const opts = el("div", "opts"); b.append(opts);
+    function next() {
+      if (!alive) return;
+      if (round >= ROUNDS) return BW.award("pattern", level, starsFor(mistakes), { again: () => BW.replace(gamePattern, level) });
+      dots.children[round].classList.add("on"); round++;
+      const letters = [...new Set(P.p)];
+      const pool = BW.shuffle(BW.ITEMS).slice(0, Math.max(letters.length, P.opts));
+      const map = {}; letters.forEach((L, i) => map[L] = pool[i]);
+      const seq = Array.from({ length: P.show }, (_, i) => map[P.p[i % P.p.length]]);
+      const target = map[P.p[P.show % P.p.length]];
+      let errs = 0, solved = false;
+      const q = t("patternQ"); fox.setText(esc(q), q); BW.say(q, 1.25);
+      row.replaceChildren();
+      seq.forEach(it => row.append(el("div", "pc", ART.item(it.id, ""))));
+      const gap = el("div", "pc gap", "?"); row.append(gap);
+      opts.replaceChildren();
+      const choices = BW.shuffle(pool.slice(0, P.opts));
+      opts.style.gridTemplateColumns = `repeat(${choices.length},1fr)`;
+      choices.forEach(it => {
+        const o = el("button", "opt", ART.item(it.id, "")); o.dataset.id = it.id;
+        o.onclick = () => {
+          if (solved) return;
+          if (it.id === target.id) {
+            solved = true; o.classList.add("ok"); gap.classList.remove("gap"); gap.innerHTML = ART.item(it.id, ""); BW.sfx.snap(); BW.foxMood(fox, "happy");
+            BW.say(BW.phrase("praise"), 1.2); BW.later(next, 1700);
+          } else {
+            errs++; mistakes++; BW.sfx.no(); o.classList.remove("no"); void o.offsetWidth; o.classList.add("no"); BW.foxMood(fox, "think");
+            BW.say(seq.map(x => BW.Nom(x)).join(", ") + " … ?", 1.2);
+            if (errs >= 2) opts.querySelector(`[data-id="${target.id}"]`).classList.add("glow");
           }
         };
         opts.append(o);
@@ -179,14 +279,30 @@
   BW.siteScreen = (app) => {
     app.append(BW.header(t("site")));
     const b = el("div", "body");
-    b.append(BW.fox(t("siteHi")));
-    const sc = el("div", "card"); sc.style.display = "flex"; sc.style.alignItems = "center"; sc.style.justifyContent = "center"; sc.style.gap = "4%"; sc.style.minHeight = "22vh";
-    sc.innerHTML = ART.PLACE.site + (BW.S.plane.built ? ART.planeWhole(BW.S.plane.color) : ART.item("board")) + ART.item("screws");
-    sc.querySelectorAll("svg").forEach(s => { s.style.height = "18vh"; s.style.width = "auto"; s.style.maxWidth = "30%"; });
-    b.append(sc);
+    const fox = BW.fox(t("siteHi")); b.append(fox);
+    const flat = () => {
+      const sc = el("div", "card"); sc.style.display = "flex"; sc.style.alignItems = "center"; sc.style.justifyContent = "center"; sc.style.gap = "4%"; sc.style.minHeight = "22vh";
+      sc.innerHTML = ART.PLACE.site + (BW.S.plane.built ? ART.planeWhole(BW.S.plane.color) : ART.item("board")) + ART.item("screws");
+      sc.querySelectorAll("svg").forEach(s => { s.style.height = "18vh"; s.style.width = "auto"; s.style.maxWidth = "30%"; });
+      return sc;
+    };
+    if (BW.has3d()) {
+      const st = el("div", "stage3d scene"); b.append(st); let h3 = null;
+      requestAnimationFrame(() => {
+        h3 = BW._scene = BW.site3d(st, (id) => {
+          BW.sfx.tap();
+          if (id === "crane") { BW.craneLift3d(h3); BW.sfx.item("wheel"); fox.setText("<b>Der Kran</b>"); BW.say("Der Kran. Er hebt schwere Sachen ganz nach oben.", 1.2); }
+          else if (id === "crate") { BW.go(partsScreen); }
+          else if (id === "bench") { BW.go(gamePlane); }
+          else if (id === "fox") { BW.foxMood3d(h3, "happy"); BW.say("Hallo! Hier bauen wir zusammen ein Flugzeug!", 1.25); }
+        });
+        if (!h3) st.replaceWith(flat());
+      });
+    } else b.append(flat());
     const g = el("div", "tiles");
     g.append(tile(ART.planeWhole(BW.S.plane.color), t("build"), t("buildS"), "plane", () => BW.go(gamePlane)));
     g.append(tile(ART.item("gear"), t("parts"), t("partsS"), null, () => BW.go(partsScreen)));
+    g.append(tile(ART.item("screws"), t("pattern"), t("patternS"), "pattern", () => BW.go(levels, "pattern", t("pattern"), 5, gamePattern)));
     if (BW.S.plane.built) g.append(tile(ART.item("propeller"), t("see3d"), "", null, () => BW.go(planeShow, false)));
     b.append(g); app.append(b);
   };
@@ -274,30 +390,43 @@
     { id: "clock", n: "Der Wecker", say: "Der Wecker. Er zeigt die Uhrzeit und klingelt am Morgen." },
     { id: "bike", n: "Das Fahrrad", say: "Das Fahrrad. Es hat zwei Räder und eine Kette." },
     { id: "lamp", n: "Die Lampe", say: "Die Lampe. Die Glühbirne macht Licht." },
+    { id: "windmill", n: "Das Windrad", say: "Das Windrad. Der Wind dreht die Flügel und macht Strom." },
+    { id: "car", n: "Das Auto", say: "Das Auto. Es hat vier Räder und fährt brumm, brumm." },
   ];
   BW.museumScreen = (app) => {
     app.append(BW.header(t("museum")));
     const b = el("div", "body");
-    b.append(BW.fox(t("museumHi")));
-    const st = el("div", "stage3d museum"); st.style.flex = "none"; st.style.height = "34vh"; b.append(st);
-    const plq = el("button", "exh", `<span class="plq">✈️ Das Flugzeug · gebaut von ${esc(BW.S.name)}</span>`); plq.style.flexDirection = "row"; plq.style.justifyContent = "center";
-    plq.onclick = () => { BW.sfx.item("propeller"); BW.say(`Das Flugzeug. Gebaut von ${BW.voiceName()}!`, 1.2); }; b.append(plq);
-    const hall = el("div", "museumhall");
-    EXHIBITS.forEach(x => {
-      const ok = !!BW.S.repaired[x.id];
-      const e = el("button", "exh", ART.exh(x.id, ok, false) + `<span class="plq">${x.n}${ok ? "" : " 🔧"}</span>`);
-      e.onclick = () => {
-        BW.sfx.tap(); e.innerHTML = ART.exh(x.id, ok, ok) + `<span class="plq">${x.n}${ok ? "" : " 🔧"}</span>`;
-        BW.say(ok ? x.say : `${x.say} Oh, hier fehlt etwas! Kannst du es reparieren?`, 1.2);
-        BW.later(() => { e.innerHTML = ART.exh(x.id, ok, false) + `<span class="plq">${x.n}${ok ? "" : " 🔧"}</span>`; }, 3500);
-      };
-      hall.append(e);
-    });
-    b.append(hall);
+    const fox = BW.fox(t("museumHi")); b.append(fox);
+    const sayExh = (x) => { const ok = !!BW.S.repaired[x.id]; fox.setText(`<b>${x.n}</b>${ok ? "" : " 🔧"}`); BW.say(ok ? x.say : `${x.say} Oh, hier fehlt etwas! Kannst du es reparieren?`, 1.2); };
+    const sayPlane = () => { BW.sfx.item("propeller"); fox.setText(`✈️ <b>Das Flugzeug</b> · gebaut von ${esc(BW.S.name)}`); BW.say(`Das Flugzeug. Gebaut von ${BW.voiceName()}!`, 1.2); };
+    const flat = () => {
+      const w = el("div"); w.style.display = "grid"; w.style.gap = "12px";
+      const st = el("div", "stage3d museum"); st.style.flex = "none"; st.style.height = "34vh"; w.append(st);
+      const plq = el("button", "exh", `<span class="plq">✈️ Das Flugzeug · gebaut von ${esc(BW.S.name)}</span>`); plq.style.flexDirection = "row"; plq.style.justifyContent = "center"; plq.onclick = sayPlane; w.append(plq);
+      const hall = el("div", "museumhall");
+      EXHIBITS.forEach(x => {
+        const ok = !!BW.S.repaired[x.id];
+        const e = el("button", "exh", ART.exh(x.id, ok, false) + `<span class="plq">${x.n}${ok ? "" : " 🔧"}</span>`);
+        e.onclick = () => { BW.sfx.tap(); e.innerHTML = ART.exh(x.id, ok, ok) + `<span class="plq">${x.n}${ok ? "" : " 🔧"}</span>`; sayExh(x); BW.later(() => { e.innerHTML = ART.exh(x.id, ok, false) + `<span class="plq">${x.n}${ok ? "" : " 🔧"}</span>`; }, 3500); };
+        hall.append(e);
+      });
+      w.append(hall); requestAnimationFrame(() => BW.plane3d(st, BW.S.plane.color, "show")); return w;
+    };
+    if (BW.has3d()) {
+      const st = el("div", "stage3d museum scene tall"); b.append(st); let h3 = null;
+      requestAnimationFrame(() => {
+        h3 = BW._scene = BW.museum3d(st, (id) => {
+          if (id === "plane") return sayPlane();
+          if (id === "fox") { BW.foxMood3d(h3, "happy"); BW.say("Hallo! Tippe auf die Ausstellungsstücke. Die mit dem roten Punkt sind kaputt.", 1.25); return; }
+          const x = EXHIBITS.find(e => e.id === id); if (!x) return;
+          BW.sfx.tap(); BW.exhTap3d(h3, id); BW.foxMood3d(h3, BW.S.repaired[id] ? "wave" : "think"); sayExh(x);
+        });
+        if (!h3) st.replaceWith(flat());
+      });
+    } else b.append(flat());
     const g = el("div", "tiles");
     g.append(tile(ART.item("wrench"), t("repair"), t("repairS"), "repair", () => BW.go(levels, "repair", t("repair"), REPAIRS.length, gameRepair)));
     b.append(g); app.append(b);
-    requestAnimationFrame(() => BW.plane3d(st, BW.S.plane.color, "show"));
   };
 
   // ======================= TASK-022: Reparieren =======================
@@ -308,8 +437,11 @@
     { id: "lamp", fix: "bulb", box: [24, 6, 52, 50], hint: "In der Lampe fehlt die Glühbirne." },
     { id: "gears", fix: "gear", box: [48, 44, 40, 40], hint: "Hier fehlt ein Zahnrad." },
     { id: "plane", fix: "propeller", box: [76, 26, 24, 40], hint: "Dem Flugzeug fehlt der Propeller." },
+    { id: "windmill", fix: "blades", box: [22, 6, 56, 56], hint: "Dem Windrad fehlen die Flügel." },
+    { id: "car", fix: "carwheel", box: [16, 60, 28, 28], hint: "Dem Auto fehlt ein Rad.", not: ["bikewheel"] },
   ];
-  const FIXNAME = { hands: "die Zeiger", bikewheel: "das Rad", bulb: "die Glühbirne", gear: "das Zahnrad", propeller: "der Propeller" };
+  REPAIRS[1].not = ["carwheel"];
+  const FIXNAME = { hands: "die Zeiger", bikewheel: "das Fahrradrad", bulb: "die Glühbirne", gear: "das Zahnrad", propeller: "der Propeller", blades: "die Flügel", carwheel: "das Autorad" };
   function gameRepair(app, level) {
     const R = REPAIRS[level - 1];
     app.append(BW.header(`${t("repair")} · ${t("level")} ${level}`));
@@ -321,7 +453,7 @@
     draw(false, false);
     const tray = el("div", "tray"); play.append(tray);
     let mistakes = 0, errs = 0;
-    const opts = BW.shuffle([R.fix, ...BW.shuffle(Object.keys(ART.FIX).filter(k => k !== R.fix)).slice(0, 2)]);
+    const opts = BW.shuffle([R.fix, ...BW.shuffle(Object.keys(ART.FIX).filter(k => k !== R.fix && !(R.not || []).includes(k))).slice(0, 2)]);
     opts.forEach(k => {
       const p = el("div", "part", ART.FIX[k] + `<div class="lb">${FIXNAME[k].replace(/^./, c => c.toUpperCase())}</div>`);
       draggable(p, (cx, cy) => {

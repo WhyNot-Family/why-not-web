@@ -249,7 +249,7 @@
     drawQuest(); BW.refreshIfMap = drawQuest; BW.onLeave(() => { BW.refreshIfMap = null; });
     const map = el("div", "map", ART.MAPBG.replace('preserveAspectRatio="xMidYMid slice"', 'preserveAspectRatio="none"'));
     const open = BW.zonesOpen();
-    const zoneStars = { shop: ["find", "memory", "more"], site: ["plane"], museum: ["repair"] };
+    const zoneStars = { shop: ["find", "memory", "more", "shadow"], site: ["plane", "pattern"], museum: ["repair"] };
     SPOTS.forEach(s => {
       const lock = !open[s.id];
       const sp = el("button", "spot" + (lock ? " lock" : ""));
