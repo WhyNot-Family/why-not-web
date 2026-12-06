@@ -15,7 +15,7 @@ const DOW = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"], MON = ["я
 const fmt = (s) => { const d = new Date(s + "T12:00:00"); return DOW[d.getDay()] + ", " + d.getDate() + " " + MON[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? " " + d.getFullYear() : ""); };
 const eur = (v) => v == null ? "— €" : v.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
 const SECTIONS = ["Дом", "Транспорт", "Сим-карты и контракты", "Личное", "Хобби", "Работа", "Развитие", "Покупки"];
-const COLL = { tasks: ["tasks", "notes"], payments: ["contracts", "payments", "readings"], cards: ["cards"] };
+const COLL = { tasks: ["tasks", "notes"], family: ["tasks", "notes"], payments: ["contracts", "payments", "readings"], cards: ["cards"] };
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 let toastT; function toast(m) { const t = $("toast"); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2400); }
@@ -90,10 +90,10 @@ async function api(method, url, body, type) {
 }
 const q = encodeURIComponent;
 /* Personal vs family: each person signs in with their own Google account.
-   Personal (tasks and notes): only my own files ('me' in owners), new file in my own «Мои задачи» folder or my Drive root.
-   Family (payments, cards): files shared with me count too, new file in «Why Not — семья» (may be the partner's shared folder).
+   Personal (my tasks and notes): only my own files ('me' in owners), new file in my own «Мои задачи» folder or my Drive root.
+   Family (shared tasks and notes, payments, cards): files shared with me count too, new file in «Why Not — семья» (may be the partner's shared folder).
    Duplicates are trashed only if ownedByMe; someone else's file is never touched. */
-const SHARED = { tasks: false, payments: true, cards: true };
+const SHARED = { tasks: false, family: true, payments: true, cards: true };
 const FOLDER = { personal: "Мои задачи", family: "Why Not — семья" };
 async function findAll(mod) {
   const mine = SHARED[mod] ? "" : " and 'me' in owners";
@@ -176,7 +176,16 @@ const live = (arr) => (arr || []).filter(x => !x.deleted);
 
 /* ---------------- navigation ---------------- */
 let sec = LS.get("whynot.sec") || "tasks", taskView = "soon", taskSec = null, noteId = null;
-const TITLES = { tasks: "Мои задачи", notes: "Заметки", payments: "Финансы и платежи", cards: "Карты магазинов" };
+/* Tasks and notes: «Мои» = module "tasks" (personal file), «Общие» = module "family" (shared file). */
+let tm = LS.get("whynot.scope") === "family" ? "family" : "tasks";
+function scopeChips(out) {
+  const box = el("div", "tabs");
+  [["tasks", "Мои"], ["family", "Общие"]].forEach(([k, l]) => {
+    const b = el("button", "chip" + (tm === k ? " on" : ""), l); b.onclick = () => { tm = k; LS.set("whynot.scope", k); noteId = null; render(); }; box.append(b);
+  });
+  out.append(box, el("div", "muted small", tm === "family" ? "Общие — видим оба (папка «Why Not — семья»)." : "Мои — видишь только ты."));
+}
+const TITLES = { tasks: "Задачи", notes: "Заметки", payments: "Финансы и платежи", cards: "Карты магазинов" };
 document.querySelectorAll(".navi").forEach(b => b.onclick = () => { sec = b.dataset.sec; LS.set("whynot.sec", sec); closeNav(); render(); });
 $("menu").onclick = () => { $("nav").classList.add("open"); $("scrim").hidden = false; };
 $("scrim").onclick = closeNav;
@@ -208,7 +217,8 @@ function dueBadge(t) {
 }
 
 function renderTasks(out) {
-  const s = state.tasks; if (!s) return missing(out, C.files.tasks);
+  scopeChips(out);
+  const s = state[tm]; if (!s) return missing(out, C.files[tm]);
   const tasks = live(s.data.tasks);
   const tabs = el("div", "tabs");
   [["soon", "По срокам"], ["sections", "Разделы"], ["done", "Сделано"]].forEach(([k, l]) => {
@@ -245,7 +255,7 @@ function group(title, list, showSec, late) {
   list.forEach(t => {
     const r = el("div", "row" + (t.done ? " done" : ""));
     const cb = el("input"); cb.type = "checkbox"; cb.checked = !!t.done;
-    cb.onchange = () => mutate("tasks", d => { const x = d.tasks.find(y => y.id === t.id); x.done = cb.checked; x.doneAt = cb.checked ? now() : null; touch(x); });
+    cb.onchange = () => mutate(tm, d => { const x = d.tasks.find(y => y.id === t.id); x.done = cb.checked; x.doneAt = cb.checked ? now() : null; touch(x); });
     const g = el("div", "grow"); g.append(el("div", "txt", t.text)); g.onclick = () => editTask(t);
     const subs = t.subtasks || [];
     if (subs.length) {
@@ -253,7 +263,7 @@ function group(title, list, showSec, late) {
       subs.forEach((st, k) => {
         const li = el("li", st.done ? "on" : ""); const c = el("input"); c.type = "checkbox"; c.checked = !!st.done;
         c.onclick = (e) => e.stopPropagation();
-        c.onchange = () => mutate("tasks", d => { const x = d.tasks.find(y => y.id === t.id); x.subtasks[k].done = c.checked; touch(x); });
+        c.onchange = () => mutate(tm, d => { const x = d.tasks.find(y => y.id === t.id); x.subtasks[k].done = c.checked; touch(x); });
         li.append(c, el("span", null, st.text)); ul.append(li);
       });
       g.append(ul);
@@ -281,7 +291,8 @@ function editTask(t) {
     const text = el("input"); text.type = "text"; text.value = t ? t.text : ""; text.maxLength = 300;
     const secSel = el("select"); SECTIONS.forEach(s => { const o = el("option", null, s); o.value = s; secSel.append(o); }); secSel.value = t ? t.section : (taskSec || SECTIONS[0]);
     const due = el("input"); due.type = "date"; due.value = t && t.due ? t.due : "";
-    body.append(field("Что сделать", text), field("Раздел", secSel), field("Срок", due));
+    const scope = el("select"); [["tasks", "Моя — видишь только ты"], ["family", "Общая — видим оба"]].forEach(([k, l]) => { const o = el("option", null, l); o.value = k; scope.append(o); }); scope.value = tm;
+    body.append(field("Что сделать", text), field("Чья", scope), field("Раздел", secSel), field("Срок", due));
     let subs = t ? JSON.parse(JSON.stringify(t.subtasks || [])) : [];
     const sl = el("div"); const drawSubs = () => {
       sl.replaceChildren();
@@ -298,7 +309,7 @@ function editTask(t) {
     body.append(el("div", "muted small", "Шаги"), sl, addRow);
     const act = el("div", "actions");
     if (t) { const del = el("button", "btn danger", "Удалить"); let armed = false;
-      del.onclick = () => { if (!armed) { armed = true; del.textContent = "Точно удалить?"; return; } close(); mutate("tasks", d => { const x = d.tasks.find(y => y.id === t.id); x.deleted = true; touch(x); }); };
+      del.onclick = () => { if (!armed) { armed = true; del.textContent = "Точно удалить?"; return; } close(); mutate(tm, d => { const x = d.tasks.find(y => y.id === t.id); x.deleted = true; touch(x); }); };
       act.append(del); }
     const cancel = el("button", "btn", "Отмена"); cancel.onclick = close;
     const save = el("button", "btn primary", t ? "Сохранить" : "Добавить");
@@ -306,7 +317,15 @@ function editTask(t) {
       const v = text.value.trim(); if (!v) { text.focus(); return; }
       if (ns.value.trim()) subs.push({ text: ns.value.trim(), done: false });
       close();
-      mutate("tasks", d => {
+      const from = tm, to = scope.value;
+      if (t && to !== from) {
+        // Move: empty tombstone in one file (no text left there), new id in the other.
+        const moved = Object.assign(JSON.parse(JSON.stringify(t)), { id: "w" + Date.now().toString(36), text: v, section: secSel.value, due: due.value || null, subtasks: subs.filter(s => s.text.trim()), deleted: false });
+        mutate(from, d => { const i = d.tasks.findIndex(y => y.id === t.id); d.tasks[i] = touch({ id: t.id, text: "", section: t.section, group: "", due: null, done: false, doneAt: null, subtasks: [], order: 0, deleted: true }); });
+        mutate(to, d => { moved.order = d.tasks.reduce((m, x) => Math.max(m, x.order || 0), 0) + 1; d.tasks.push(touch(moved)); });
+        return;
+      }
+      mutate(to, d => {
         if (t) { const x = d.tasks.find(y => y.id === t.id); Object.assign(x, { text: v, section: secSel.value, due: due.value || null, subtasks: subs.filter(s => s.text.trim()) }); touch(x); }
         else {
           const max = d.tasks.reduce((m, x) => Math.max(m, x.order || 0), 0);
@@ -321,7 +340,8 @@ function editTask(t) {
 
 /* ---------------- notes ---------------- */
 function renderNotes(out) {
-  const s = state.tasks; if (!s) return missing(out, C.files.tasks);
+  scopeChips(out);
+  const s = state[tm]; if (!s) return missing(out, C.files[tm]);
   const notes = live(s.data.notes).sort((a, b) => a.order - b.order);
   if (!notes.length) { out.append(el("div", "empty", "Заметок нет.")); return; }
   const n = notes.find(x => x.id === noteId) || notes[0];
@@ -361,7 +381,7 @@ function renderNotes(out) {
       if (c) {
         item.className = "ck" + (c[1] !== " " ? " on" : "");
         const cb = el("input"); cb.type = "checkbox"; cb.checked = c[1] !== " "; const lnNo = i;
-        cb.onchange = () => mutate("tasks", d => {
+        cb.onchange = () => mutate(tm, d => {
           const x = d.notes.find(y => y.id === n.id); const L = x.md.split("\n");
           L[lnNo] = L[lnNo].replace(/\[[ xX]\]/, cb.checked ? "[x]" : "[ ]"); x.md = L.join("\n"); touch(x);
         });
@@ -378,7 +398,7 @@ function renderNotes(out) {
     body.append(el("h3", null, n.title));
     const ta = el("textarea"); ta.value = n.md || ""; body.append(ta);
     const act = el("div", "actions"); const c = el("button", "btn", "Отмена"); c.onclick = close;
-    const sv = el("button", "btn primary", "Сохранить"); sv.onclick = () => { close(); mutate("tasks", d => { const x = d.notes.find(y => y.id === n.id); x.md = ta.value; touch(x); }); };
+    const sv = el("button", "btn primary", "Сохранить"); sv.onclick = () => { close(); mutate(tm, d => { const x = d.notes.find(y => y.id === n.id); x.md = ta.value; touch(x); }); };
     act.append(c, sv); body.append(act);
   }));
 }
