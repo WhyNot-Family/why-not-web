@@ -85,7 +85,6 @@ const FIG = (() => {
     P({ t: 345, A: [185, 180], a: [30, 340], l: [172, 180], L: [188, 180] }), P({ t: 0, a: [168, 180], A: [192, 180], l: [172, 180], L: [188, 180] })], { front: true });
   def("chestopen", 3, [P({ a: [190, 180], A: [190, 180] }), P({ t: 356, a: [215, 205], A: [215, 205], head: -8 })]);
   const seat = P({ a: [160, 95], A: [160, 95], l: [90, 180], L: [90, 180] });
-  def("neckside", 5, [P({ a: [172, 180], A: [188, 180], l: [174, 180], L: [186, 180], head: 40 }), P({ a: [172, 180], A: [188, 180], l: [174, 180], L: [186, 180], head: -40 })], { front: true });
   def("seatcat", 3.4, [Object.assign({}, seat, { t: 8, bend: -.05, head: -15 }), Object.assign({}, seat, { t: 18, bend: .06, head: 30 })], { prop: "chair" });
   def("seatfold", 4, [Object.assign({}, seat, { t: 5 }), Object.assign({}, seat, { t: 75, a: [180, 180], A: [180, 180], head: 40 })], { prop: "chair" });
   def("bellybreath", 4, [P({ t: 90, a: [270, 270], A: [300, 240], l: [312, 200], L: [312, 200] }), P({ t: 90, bend: .03, a: [270, 270], A: [300, 240], l: [312, 200], L: [312, 200] })]);
