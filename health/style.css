@@ -247,3 +247,6 @@ input, select { background: var(--card2); border: 2px solid var(--line); border-
 .ftable td.future { opacity: .45; }
 .ftable td:last-child { background: none; white-space: nowrap; }
 @media (max-width: 900px) { .fam { grid-template-columns: 1fr; } .fday { min-height: 2.8em; font-size: .7em; } .ftable { font-size: .7em; border-spacing: 2px; } }
+
+/* Приложение: перенос прежних записей с телефона */
+.panel.legacy { border-left: 5px solid var(--warn); margin-bottom: 1em; display: flex; flex-direction: column; gap: .5em; }

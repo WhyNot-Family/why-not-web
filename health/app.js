@@ -3,6 +3,9 @@
    + копия на устройстве, чтобы работало и без сети. Вход — тот же, что на сайте Why Not. */
 "use strict";
 const C = window.WHYNOT;
+/* Внутри Android-приложения Why Not страница открыта в WebView: файл на Google Drive читает и пишет приложение
+   (вход — аккаунт приложения), а слияние — этот же код (__whynotMerge). На сайте NATIVE = null, всё как раньше. */
+const NATIVE = window.WhyNotHealthApp || null;
 const FILE = C.healthFile, FAMILY = "Why Not — семья", CACHE = "whynot.health";
 const LS = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
              set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* приватный режим */ } } };
@@ -231,7 +234,15 @@ async function createFile() {
 }
 let syncing = Promise.resolve();
 function sync() { syncing = syncing.then(doSync, doSync); return syncing; }
+window.__whynotMerge = (txt) => { // приложение: скачанный файл → слить с устройством → что записать на Drive
+  const merged = mergeAll(D, txt ? JSON.parse(txt) : null), changed = JSON.stringify(merged) !== JSON.stringify(D);
+  D = merged; LS.set(CACHE, D);
+  if (changed && !player) setTimeout(() => route(true), 0);
+  return JSON.stringify(merged);
+};
+window.__whynotSynced = (err) => setSync(err ? "warn" : "ok", err || "сохранено в Google Drive");
 async function doSync() {
+  if (NATIVE) { setSync("busy", "сохраняю…"); try { NATIVE.sync(); } catch (e) { setSync("warn", "сохранено на телефоне"); } return; }
   if (!hasToken()) { setSync("warn", offline ? "только на этом устройстве" : "не вошёл — сохраняю на устройстве"); return; }
   setSync("busy", "сохраняю…");
   try {
@@ -256,7 +267,7 @@ function setSync(kind, text) {
   $sync.innerHTML = (kind === "ok" ? "☁️" : kind === "busy" ? "⏳" : "⚠️") + ` <span>${esc(text)}</span>`; $sync.title = text;
   $sync.className = "chip sync " + kind;
 }
-$sync.onclick = () => { if (!hasToken()) login().then(() => { offline = false; sync(); }).catch(() => {}); else sync(); };
+$sync.onclick = () => { if (NATIVE) return sync(); if (!hasToken()) login().then(() => { offline = false; sync(); }).catch(() => {}); else sync(); };
 
 /* ================= голос, звук, пульт ================= */
 let actx = null;
@@ -312,7 +323,7 @@ function route(keepFocus) {
   if (player) { player.stop(); player = null; }
   const parts = (location.hash.slice(1) || "").split("/");
   const focusedId = keepFocus && document.activeElement && document.activeElement.dataset.k;
-  if (!hasToken() && !offline && !LS.get("whynot.health.skipLogin")) return loginView();
+  if (!NATIVE && !hasToken() && !offline && !LS.get("whynot.health.skipLogin")) return loginView();
   if (!people().length && parts[0] !== "edit") return editView();
   const [pg, a, b, c] = parts;
   if (pg === "edit") editView(a);
@@ -345,10 +356,41 @@ function loginView() {
   document.getElementById("skip").onclick = () => { offline = true; route(); sync(); };
 }
 
+/* Приложение: старые записи с телефона (вес, тренировки, глаза) — перенести в профиль хозяина телефона. */
+function legacyData() { try { const t = NATIVE && NATIVE.legacy(); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
+function legacyBanner(ps) {
+  const L = legacyData(); if (!L || !ps.length) return "";
+  const nw = (L.weights || []).length, nf = (L.sessions || []).length, ne = Object.values(L.done || {}).filter((k) => k.includes("eyes")).length;
+  if (!nw && !nf && !ne) return "";
+  return `<div class="panel legacy"><b>На телефоне есть прежние записи</b><div class="muted small">Вес: ${nw} · тренировок: ${nf} · глаза: ${ne} ${plural(ne, "день", "дня", "дней")}. Чей это телефон? Записи добавятся в профиль, ничего не удалится.</div>
+    <div class="row">${ps.filter((p) => p.kind !== "kid").map((p) => `<button class="btn" data-k="lg-${p.id}" onclick="importLegacy('${p.id}')">${KIND_ICON[p.kind]} ${esc(p.name)}</button>`).join("")}<button class="btn" onclick="skipLegacy()">Не переносить</button></div></div>`;
+}
+window.importLegacy = (pid) => {
+  const L = legacyData(); if (!L || !P(pid)) return;
+  if (!confirm(`Перенести прежние записи телефона в профиль «${P(pid).name}»?`)) return;
+  change((d) => {
+    const p = d.people[pid]; p.done = p.done || {};
+    for (const [day, kinds] of Object.entries(L.done || {})) { const a = p.done[day] || (p.done[day] = []); (kinds || []).forEach((k) => { if (!a.includes(k)) a.push(k); }); }
+    p.weights = p.weights || [];
+    for (const w of L.weights || []) if (w && w.d && w.kg >= 20 && w.kg <= 300 && !p.weights.some((x) => x.d === w.d)) p.weights.push({ d: w.d, kg: Math.round(w.kg * 10) / 10, at: nowIso() });
+    p.weights.sort((a, b) => a.d.localeCompare(b.d));
+    if (L.goal && !p.goal) { p.goal = Math.round(L.goal * 10) / 10; p.goalAt = nowIso(); }
+    p.fit = p.fit || {};
+    for (const [id, day] of Object.entries(L.fit || {})) if (FIT_PROGRAMS.some((x) => x.id === id)) { const s = progState(p, id); s.day = Math.max(s.day, Math.min(30, day)); s.at = nowIso(); p.fit[id] = s; }
+    p.sessions = p.sessions || []; const have = new Set(p.sessions.map((x) => x.id));
+    for (const x of L.sessions || []) if (x && x.id && !have.has(x.id)) p.sessions.push(x);
+    keepBadges(p); touchP(p);
+  });
+  try { NATIVE.legacyDone(); } catch (e) { /* нет */ }
+  route(true);
+};
+window.skipLegacy = () => { if (!confirm("Не переносить прежние записи? Они останутся в старых разделах приложения.")) return; try { NATIVE.legacyDone(); } catch (e) { /* нет */ } route(true); };
+
 function homeView() {
   const t = today();
   const ps = people();
   $view.innerHTML = `
+    ${legacyBanner(ps)}
     <div class="hero"><h1>Кто занимается?</h1><div class="muted">${new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" })}</div></div>
     <div class="tiles people">
       ${ps.map((p, i) => {
@@ -888,6 +930,8 @@ function chart(ws, goal) {
 }
 
 /* ================= старт ================= */
-initAuth();
+if (NATIVE) { // в приложении: своя кнопка «назад», вход Google — в настройках приложения
+  const home = document.querySelector(".home-link"); if (home) home.onclick = (e) => { e.preventDefault(); try { NATIVE.close(); } catch (x) { /* нет */ } };
+} else initAuth();
 route();
 sync();
