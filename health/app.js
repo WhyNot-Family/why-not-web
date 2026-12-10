@@ -450,7 +450,7 @@ function fitView(pid, id, sub) {
       <div class="hero"><h1>${kid ? "🐰 Игры-зарядки" : "💪 Тренировки"} · ${esc(p.name)}</h1><button class="btn" onclick="go('p/${pid}')">← Назад</button></div>
       <p class="muted">${kid ? "Включай и двигайся вместе с картинкой. Можно со взрослым!" : "Повторы — нажми «Готово», когда сделал. Упражнения на время идут сами."}</p>
       <div class="cards">${ids.map((x, i) => { const pr = FIT_PROGRAMS.find((y) => y.id === x), st = (p.fit || {})[x];
-        const meta = pr.kid ? `≈ ${workoutMinutes(buildWorkout(x, 1, 0))} мин` : pr.days30 ? (st ? `День ${st.day} из 30` : "30 дней") : (st ? `Уровень: ${LEVELS[st.level]}` : "3 уровня");
+        const meta = pr.kid || pr.fixed ? `≈ ${workoutMinutes(buildWorkout(x, 1, 0))} мин` : pr.days30 ? (st ? `День ${st.day} из 30` : "30 дней") : (st ? `Уровень: ${LEVELS[st.level]}` : "3 уровня");
         return `<button class="card" ${i === 0 ? "data-first" : ""} onclick="go('p/${pid}/fit/${x}')"><b>${esc(pr.title)}</b><span class="muted">${esc(pr.about)}</span><span class="meta">${meta}</span></button>`; }).join("")}</div>`;
     return;
   }
@@ -460,7 +460,7 @@ function fitView(pid, id, sub) {
   let top = "";
   if (prog.days30) top = `<h2>День ${st.day} из 30</h2><div class="days">${Array.from({ length: 30 }, (_, i) => { const d = i + 1, rest = isRestDay(d);
       return `<button class="day ${st.fin.includes(d) ? "fin" : ""} ${rest ? "rest" : ""} ${d === st.day ? "cur" : ""}" data-k="d${d}" onclick="pickDay('${pid}','${prog.id}',${d})" title="День ${d}${rest ? ", отдых" : ""}">${rest ? "💤" : d}</button>`; }).join("")}</div>`;
-  else if (!prog.kid) top = `<h2>Уровень</h2><div class="row">${LEVELS.map((l, i) => `<button class="chip ${i === st.level ? "on" : ""}" data-k="l${i}" onclick="pickLevel('${pid}','${prog.id}',${i})">${l}</button>`).join("")}</div>`;
+  else if (!prog.kid && !prog.fixed) top = `<h2>Уровень</h2><div class="row">${LEVELS.map((l, i) => `<button class="chip ${i === st.level ? "on" : ""}" data-k="l${i}" onclick="pickLevel('${pid}','${prog.id}',${i})">${l}</button>`).join("")}</div>`;
   const restDay = prog.days30 && isRestDay(st.day);
   $view.innerHTML = `
     <div class="hero"><h1>${esc(prog.title)}</h1><button class="btn" onclick="go('p/${pid}/fit')">← Назад</button></div>
@@ -489,7 +489,7 @@ function stepsOf(w) {
 }
 function startFit(pid, prog, st, w) {
   const p = P(pid);
-  runPlayer({ title: `${p.name} · ${prog.title}${prog.days30 ? " · день " + st.day : prog.kid ? "" : " · " + LEVELS[st.level]}`, steps: stepsOf(w), prep: prog.kid ? 5 : 10,
+  runPlayer({ title: `${p.name} · ${prog.title}${prog.days30 ? " · день " + st.day : prog.kid || prog.fixed ? "" : " · " + LEVELS[st.level]}`, steps: stepsOf(w), prep: prog.kid ? 5 : 10,
     back: `p/${pid}/fit/${prog.id}`, kcal: p.kind === "kid" ? 0 : workoutKcal(w, lastKg(p)), kid: prog.kid,
     onDone: () => {
       if (prog.days30) change((d) => { const x = d.people[pid]; x.fit = x.fit || {}; const s = progState(x, prog.id); if (!s.fin.includes(s.day)) s.fin.push(s.day); s.day = Math.min(30, s.day + 1); s.at = nowIso(); x.fit[prog.id] = s; }, false);
@@ -498,37 +498,40 @@ function startFit(pid, prog, st, w) {
 }
 
 /* ---------- вместе ---------- */
-let togetherSel = null, togetherRounds = 2;
+let togetherSel = null, togetherRounds = 2, togetherPlan = "medium";
 function togetherView(sub) {
   const ps = people();
   if (!togetherSel) togetherSel = new Set(ps.filter((p) => p.kind !== "kid").map((p) => p.id).slice(0, 2));
   const sel = ps.filter((p) => togetherSel.has(p.id));
+  const plan = TOGETHER_PLANS[togetherPlan], SL = plan.slots, WK = plan.work, RS = plan.rest;
   if (sub === "go" && sel.length >= 2) {
     const steps = [];
-    for (let r = 1; r <= togetherRounds; r++) TOGETHER.forEach((slot, i) => {
-      steps.push({ kind: "work", secs: TOGETHER_WORK, round: r, rounds: togetherRounds, ex: FX[slot[sel[0].kind]],
+    for (let r = 1; r <= togetherRounds; r++) SL.forEach((slot, i) => {
+      steps.push({ kind: "work", secs: WK, round: r, rounds: togetherRounds, ex: FX[slot[sel[0].kind]],
         lanes: sel.map((p) => ({ name: p.name, icon: KIND_ICON[p.kind], ex: FX[slot[p.kind]] })) });
-      if (!(r === togetherRounds && i === TOGETHER.length - 1)) steps.push({ kind: "rest", secs: i === TOGETHER.length - 1 ? 60 : TOGETHER_REST, label: i === TOGETHER.length - 1 ? `Круг ${r} готов!` : "",
-        lanes: sel.map((p) => ({ name: p.name, icon: KIND_ICON[p.kind], ex: FX[TOGETHER[(i + 1) % TOGETHER.length][p.kind]] })) });
+      if (!(r === togetherRounds && i === SL.length - 1)) steps.push({ kind: "rest", secs: i === SL.length - 1 ? 60 : RS, label: i === SL.length - 1 ? `Круг ${r} готов!` : "",
+        lanes: sel.map((p) => ({ name: p.name, icon: KIND_ICON[p.kind], ex: FX[SL[(i + 1) % SL.length][p.kind]] })) });
     });
-    return runPlayer({ title: "Вместе: " + sel.map((p) => p.name).join(", "), steps, prep: 10, back: "together", together: true,
+    return runPlayer({ title: `Вместе · ${plan.title.toLowerCase()}: ` + sel.map((p) => p.name).join(", "), steps, prep: 10, back: "together", together: true,
       onDone: () => sel.map((p) => complete(p.id, "fit", true)).join("") });
   }
-  const min = Math.round(((TOGETHER_WORK + TOGETHER_REST) * TOGETHER.length * togetherRounds + 60 * (togetherRounds - 1)) / 60);
+  const min = Math.round(((WK + RS) * SL.length * togetherRounds + 60 * (togetherRounds - 1)) / 60);
   $view.innerHTML = `
     <div class="hero"><h1>👨‍👩‍👧 Вместе</h1><button class="btn" onclick="go('')">← Назад</button></div>
     <p class="muted">Выбери, кто занимается. Экран делится на части: общий таймер, у каждого своё упражнение под его силы. Упражнения на время — делай, сколько успеешь.</p>
     <h2>Кто</h2><div class="row">${ps.map((p) => `<button class="chip ${togetherSel.has(p.id) ? "on" : ""}" data-k="s-${p.id}" onclick="togglePerson('${p.id}')">${KIND_ICON[p.kind]} ${esc(p.name)}</button>`).join("")}</div>
+    <h2>План</h2><div class="row">${Object.entries(TOGETHER_PLANS).map(([k, v]) => `<button class="chip ${k === togetherPlan ? "on" : ""}" data-k="pl-${k}" onclick="setPlan('${k}')">${v.title}</button>`).join("")}<span class="muted small">${esc(plan.about)}</span></div>
     <h2>Кругов</h2><div class="row">${[1, 2, 3].map((n) => `<button class="chip ${n === togetherRounds ? "on" : ""}" data-k="r${n}" onclick="setRounds(${n})">${n}</button>`).join("")}</div>
     <div class="row" style="margin:1.2em 0"><button class="btn primary big" data-first ${sel.length < 2 ? "disabled" : ""} onclick="go('together/go')">▶ Начать вместе</button>
       <span class="muted">${sel.length < 2 ? "Выбери хотя бы двоих" : `≈ ${min} мин · ${sel.length} ${plural(sel.length, "человек", "человека", "человек")}`}</span></div>
-    <h2>План</h2>
+    <h2>Упражнения</h2>
     <div class="tplan" style="--n:${Math.max(1, sel.length)}">
-      ${sel.map((p) => `<div class="tcol"><b>${KIND_ICON[p.kind]} ${esc(p.name)}</b><ol>${TOGETHER.map((s) => `<li>${esc(FX[s[p.kind]].title)}</li>`).join("")}</ol></div>`).join("")}
+      ${sel.map((p) => `<div class="tcol"><b>${KIND_ICON[p.kind]} ${esc(p.name)}</b><ol>${SL.map((s) => `<li>${esc(FX[s[p.kind]].title)}</li>`).join("")}</ol></div>`).join("")}
     </div>`;
 }
 window.togglePerson = (id) => { togetherSel.has(id) ? togetherSel.delete(id) : togetherSel.add(id); route(true); };
 window.setRounds = (n) => { togetherRounds = n; route(true); };
+window.setPlan = (k) => { togetherPlan = k; route(true); };
 
 /* ================= плеер ================= */
 function runPlayer({ title, steps, prep, onDone, back, kcal, kid, together }) {
