@@ -178,9 +178,9 @@ const PROGRAMS_FOR = {
 const TOGETHER_LIGHT = [
   { man: "march", woman: "march", kid: "k_turtle" },
   { man: "armswing", woman: "armswing", kid: "k_tree" },
-  { man: "easysquat", woman: "easysquat", kid: "k_frog" },
+  { man: "easysquat", woman: "easysquat", kid: "k_bear" },
   { man: "sidebend", woman: "sidebend", kid: "k_flamingo" },
-  { man: "stepjack", woman: "stepjack", kid: "k_star" },
+  { man: "stepjack", woman: "stepjack", kid: "k_plane" },
   { man: "bridge", woman: "bridge", kid: "k_snake" },
   { man: "catcow", woman: "catcow", kid: "k_cat" },
   { man: "hamstring", woman: "butterfly", kid: "k_butterfly" },
