@@ -683,8 +683,9 @@ function draw(ctx, cv, s, t, left, paused, fig) {
     if (!paused) figT += Math.min(.1, t - figLast || 0); figLast = t;
     ctx.fillStyle = line; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(20, 20, W - 40, W - 40, 50); else ctx.rect(20, 20, W - 40, W - 40); ctx.fill();
     if (s.secs) { const p = Math.max(0, Math.min(1, left / s.secs)); ctx.fillStyle = color + "44"; ctx.fillRect(70, 56, W - 140, 14); ctx.fillStyle = color; ctx.fillRect(70, 56, (W - 140) * p, 14); }
-    if (s.kind !== "work") { ctx.fillStyle = "#cfe0d7"; ctx.font = "600 40px system-ui"; ctx.textAlign = "center"; ctx.fillText("дальше:", c, 120); }
-    drawFigure(ctx, fig, figT, 70, s.kind === "work" ? 90 : 140, W - 140, W - (s.kind === "work" ? 260 : 310), color, color + "77");
+    const work = s.kind === "work";
+    if (!work) { ctx.fillStyle = "#cfe0d7"; ctx.font = "600 38px system-ui"; ctx.textAlign = "left"; ctx.fillText("дальше:", 70, 118); }
+    drawFigure(ctx, fig, figT, 70, work ? 90 : 150, W - 140, W - (work ? 260 : 320), color, color + "77");
     return;
   }
   const g = s.kind === "work" ? s.ex.guide : null;

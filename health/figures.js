@@ -58,7 +58,10 @@ const FIG = (() => {
   const quad = P({ t: 90, a: [180, 180], A: [180, 180], l: [180, 270], L: [180, 270] });
   def("catcow k_cat", 3.2, [Object.assign({}, quad, { bend: .07, head: 30 }), Object.assign({}, quad, { bend: -.05, head: -25 })]);
   def("birddog", 3, [quad, Object.assign({}, quad, { a: [88, 88], L: [270, 270] }), quad, Object.assign({}, quad, { A: [88, 88], l: [270, 270] })]);
-  def("kickback hydrant", 1.8, [quad, Object.assign({}, quad, { l: [290, 0] })]);
+  def("kickback", 1.8, [quad, Object.assign({}, quad, { l: [290, 0] })]);
+  // отведение в сторону — вид сзади: корпус «укорочен», голени смотрят на нас
+  const quadB = P({ t: 0, a: [172, 180], A: [188, 180], l: [176, 180], L: [184, 180] });
+  def("hydrant", 1.8, [quadB, Object.assign({}, quadB, { l: [95, 175] })], { front: true, S: { torso: .13, shin: .03, neck: .02 } });
   def("child", 4, [P({ t: 122, a: [100, 92], A: [100, 92], l: [140, 272], L: [140, 272] }), P({ t: 125, a: [98, 92], A: [98, 92], l: [140, 272], L: [140, 272] })]);
   // сидя
   def("hamstring", 4, [P({ t: 15, a: [120, 100], A: [120, 100], l: [90, 90], L: [90, 90] }), P({ t: 62, a: [100, 92], A: [100, 92], l: [90, 90], L: [90, 90] })]);
@@ -68,7 +71,7 @@ const FIG = (() => {
   // равновесие и руки
   def("k_flamingo", 4, [P({ a: [90, 90], A: [270, 270], l: [120, 225], L: [180, 180] }), P({ a: [85, 85], A: [275, 275], l: [125, 230], L: [180, 180] })]);
   def("k_plane", 3.4, [P({ t: 90, a: [215, 215], A: [235, 235], l: [180, 180], L: [270, 270] }), P({ t: 84, a: [205, 205], A: [225, 225], l: [180, 180], L: [264, 264] })]);
-  def("k_tree", 3.4, [P({ t: 356, a: [28, 8], A: [332, 352] }), P({ t: 4, a: [28, 8], A: [332, 352], lift: .02 })], { front: true });
+  def("k_tree", 3.4, [P({ t: 356, a: [28, 8], A: [332, 352], l: [128, 238], L: [182, 180] }), P({ t: 4, a: [24, 4], A: [336, 356], l: [128, 238], L: [182, 180] })], { front: true });
   def("k_bunny", .9, [P({ a: [60, 350], A: [300, 10], l: [160, 190], L: [200, 170] }), P({ a: [60, 350], A: [300, 10], l: [176, 180], L: [184, 180], lift: .12 })], { front: true });
   def("k_hug", 3, [P({ a: [160, 290], A: [200, 70] }), P({ a: [15, 5], A: [345, 355], lift: .02 })], { front: true });
   def("box", .9, [P({ a: [90, 90], A: [150, 40], l: [160, 180], L: [200, 180] }), P({ a: [150, 40], A: [90, 90], l: [160, 180], L: [200, 180] })]);
@@ -86,7 +89,7 @@ function drawFigure(ctx, id, t, x, y, w, h, color, far) {
   const pose = { t: mixA(A.t, B.t), a: [mixA(A.a[0], B.a[0]), mixA(A.a[1], B.a[1])], A: [mixA(A.A[0], B.A[0]), mixA(A.A[1], B.A[1])],
     l: [mixA(A.l[0], B.l[0]), mixA(A.l[1], B.l[1])], L: [mixA(A.L[0], B.L[0]), mixA(A.L[1], B.L[1])],
     lift: mix(A.lift, B.lift), bend: mix(A.bend, B.bend), head: mix(A.head, B.head) };
-  const S = { torso: .32, neck: .045, head: .075, up: .16, fore: .15, thigh: .22, shin: .22 };
+  const S = Object.assign({ torso: .32, neck: .045, head: .075, up: .16, fore: .15, thigh: .22, shin: .22 }, f.S);
   const dir = (a) => [Math.sin(a * Math.PI / 180), -Math.cos(a * Math.PI / 180)];
   const add = (p, a, len) => { const d = dir(a); return [p[0] + d[0] * len, p[1] + d[1] * len]; };
   const pts = (q) => {
