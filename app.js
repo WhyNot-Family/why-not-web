@@ -32,11 +32,25 @@ function initAuth() {
       const p = pendingAuth; pendingAuth = null;
       if (r.error) { p && p.reject(new Error(r.error)); return; }
       token = r.access_token; tokenUntil = Date.now() + (Number(r.expires_in || 3600) - 60) * 1000;
+      saveToken();
       p && p.resolve(token);
     },
     error_callback: (e) => { const p = pendingAuth; pendingAuth = null; p && p.reject(new Error(e && e.type || "auth")); },
   });
+  // Токен ещё живой (Google даёт его примерно на час) — входим сразу, без нажатий.
+  const saved = LS.get("whynot.token"), r = remembered();
+  if (r && saved && saved.until > Date.now() && saved.email === r.email) {
+    token = saved.token; tokenUntil = saved.until;
+    $("who").textContent = r.email; $("login").hidden = true; $("app").hidden = false;
+    loadAll().catch(() => { token = null; LS.del("whynot.token"); showLogin(); });
+    return;
+  }
   showLogin();
+}
+/** «Запомнить меня»: токен лежит в этом браузере до конца его жизни (около часа) — новая вкладка и «Здоровье» входят без нажатий. */
+function saveToken() {
+  const r = remembered();
+  if (r && token) LS.set("whynot.token", { token, until: tokenUntil, email: r.email }); else LS.del("whynot.token");
 }
 
 function requestToken(interactive) {
@@ -68,6 +82,7 @@ $("loginBtn").onclick = async () => {
       const old = remembered();
       LS.set("whynot.remember", { email, until: old ? old.until : Date.now() + C.rememberDays * 86400000 });
     } else LS.del("whynot.remember");
+    saveToken();
     $("who").textContent = email;
     $("login").hidden = true; $("app").hidden = false;
     await loadAll();
@@ -75,7 +90,7 @@ $("loginBtn").onclick = async () => {
 };
 $("logout").onclick = () => {
   if (token && google.accounts.oauth2.revoke) google.accounts.oauth2.revoke(token, () => {});
-  token = null; LS.del("whynot.remember"); try { sessionStorage.removeItem("whynot.token"); } catch {} state = {}; showLogin();
+  token = null; LS.del("whynot.remember"); LS.del("whynot.token"); try { sessionStorage.removeItem("whynot.token"); } catch {} state = {}; showLogin();
 };
 
 /* ---------------- Drive ---------------- */
@@ -83,7 +98,7 @@ async function api(method, url, body, type) {
   let t;
   try { t = await getToken(); } catch { await requestToken(false); t = token; }
   const res = await fetch(url, { method, headers: Object.assign({ Authorization: "Bearer " + t }, body != null ? { "Content-Type": (type || "application/json") + "; charset=UTF-8" } : {}), body });
-  if (res.status === 401) { token = null; throw new Error("Сессия Google истекла — нажми ⟳"); }
+  if (res.status === 401) { token = null; LS.del("whynot.token"); throw new Error("Сессия Google истекла — нажми ⟳"); }
   if (!res.ok) throw new Error("Google Drive " + res.status);
   const text = await res.text();
   return text ? JSON.parse(text) : null;
