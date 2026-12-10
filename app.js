@@ -98,7 +98,7 @@ async function api(method, url, body, type) {
   let t;
   try { t = await getToken(); } catch { await requestToken(false); t = token; }
   const res = await fetch(url, { method, headers: Object.assign({ Authorization: "Bearer " + t }, body != null ? { "Content-Type": (type || "application/json") + "; charset=UTF-8" } : {}), body });
-  if (res.status === 401) { token = null; LS.del("whynot.token"); throw new Error("Сессия Google истекла — нажми ⟳"); }
+  if (res.status === 401) { token = null; LS.del("whynot.token"); showLogin(); throw new Error("Сессия Google истекла — нажми ⟳"); }
   if (!res.ok) throw new Error("Google Drive " + res.status);
   const text = await res.text();
   return text ? JSON.parse(text) : null;

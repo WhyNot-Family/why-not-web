@@ -204,7 +204,7 @@ function initAuth() {
     callback: (r) => { const p = pending; pending = null; if (r.error) return p && p.reject(new Error(r.error));
       token = r.access_token; tokenUntil = Date.now() + (Number(r.expires_in || 3600) - 60) * 1000;
       try { sessionStorage.setItem("whynot.token", JSON.stringify({ token, until: tokenUntil })); } catch (e) { /* нет */ }
-      { const rr = remembered(); if (rr) LS.set("whynot.token", { token, until: tokenUntil, email: rr.email }); }
+      { const rr = remembered(); if (rr) LS.set("whynot.token", { token, until: tokenUntil, email: rr.email }); else try { localStorage.removeItem("whynot.token"); } catch (e) { /* нет */ } }
       p && p.resolve(token); },
     error_callback: (e) => { const p = pending; pending = null; p && p.reject(new Error((e && e.type) || "auth")); },
   });
