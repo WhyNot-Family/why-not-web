@@ -40,6 +40,12 @@ function mergePerson(a, b) {
   out.weights = [...wm.values()].sort((p, q) => p.d.localeCompare(q.d));
   const ga = a.goalAt || "", gb = b.goalAt || "";
   out.goal = ga >= gb ? a.goal : b.goal; out.goalAt = ga >= gb ? a.goalAt : b.goalAt;
+  // новые поля (старые версии сайта их просто переносят): цель недели — более свежая правка, наклейки — объединяются по id
+  if (a.weekGoal || b.weekGoal) { const wa = a.weekGoalAt || "", wb = b.weekGoalAt || ""; out.weekGoal = wa >= wb ? a.weekGoal : b.weekGoal; out.weekGoalAt = wa >= wb ? a.weekGoalAt : b.weekGoalAt; }
+  if (a.stickers || b.stickers) {
+    const sm = new Map(); for (const x of [...(a.stickers || []), ...(b.stickers || [])]) if (x && x.id && !sm.has(x.id)) sm.set(x.id, x);
+    out.stickers = [...sm.values()].sort((p, q) => String(p.at || "").localeCompare(String(q.at || "")) || p.id.localeCompare(q.id));
+  }
   return out;
 }
 function mergeAll(a, b) {
@@ -55,9 +61,116 @@ function change(fn, rerender = true) {
   sync();
 }
 const touchP = (p) => { p.updatedAt = nowIso(); };
-function mark(pid, kind) {
-  change((d) => { const p = d.people[pid]; p.done = p.done || {}; const a = p.done[today()] || (p.done[today()] = []); if (!a.includes(kind)) a.push(kind); }, false);
+/* ================= мотивация: серия, цель недели, награды, наклейки ================= */
+const addDays = (s, n) => { const [y, m, d] = s.split("-").map(Number); return iso(new Date(y, m - 1, d + n)); };
+const weekStart = (s) => { const [y, m, d] = s.split("-").map(Number); return addDays(s, -((new Date(y, m - 1, d).getDay() + 6) % 7)); };
+const activeDays = (p) => Object.keys(p.done || {}).filter((d) => (p.done[d] || []).length).sort();
+const weekGoalOf = (p) => p.weekGoal || (p.kind === "kid" ? 4 : 3);
+function streakOf(p) { // дни подряд; если сегодня ещё нет — серия жива до конца дня
+  const set = new Set(activeDays(p)), t = today();
+  let d = set.has(t) ? t : addDays(t, -1), n = 0;
+  while (set.has(d)) { n++; d = addDays(d, -1); }
+  return { n, todayDone: set.has(t) };
 }
+function motivation(p) {
+  const days = activeDays(p);
+  let best = 0, run = 0, prev = null;
+  for (const d of days) { run = prev && addDays(prev, 1) === d ? run + 1 : 1; best = Math.max(best, run); prev = d; }
+  const goal = weekGoalOf(p), perWeek = {};
+  for (const d of days) { const w = weekStart(d); perWeek[w] = (perWeek[w] || 0) + 1; }
+  const ws = weekStart(today());
+  return {
+    days: days.length, best, goal, streak: streakOf(p),
+    weekDays: Array.from({ length: 7 }, (_, i) => addDays(ws, i)), week: perWeek[ws] || 0,
+    weeksMet: Object.values(perWeek).filter((n) => n >= goal).length,
+    eyes: days.filter((d) => p.done[d].includes("eyes")).length,
+    fit: days.filter((d) => p.done[d].includes("fit")).length,
+    p30: Object.values(p.fit || {}).some((s) => (s.fin || []).includes(30)),
+    stars: (p.stickers || []).length,
+  };
+}
+const BADGES = [
+  { id: "first", ico: "🌱", title: "Первый шаг", about: "Первая отметка", ok: (m) => m.days >= 1 },
+  { id: "s3", ico: "🔥", title: "3 дня подряд", about: "Серия из 3 дней", ok: (m) => m.best >= 3 },
+  { id: "s7", ico: "⚡", title: "Неделя подряд", about: "Серия из 7 дней", ok: (m) => m.best >= 7 },
+  { id: "s14", ico: "🚀", title: "2 недели подряд", about: "Серия из 14 дней", ok: (m) => m.best >= 14, adult: true },
+  { id: "s30", ico: "👑", title: "Месяц подряд", about: "Серия из 30 дней", ok: (m) => m.best >= 30, adult: true },
+  { id: "w1", ico: "🎯", title: "Цель недели", about: "Выполнить цель недели", ok: (m) => m.weeksMet >= 1 },
+  { id: "w4", ico: "🏅", title: "4 недели с целью", about: "Цель недели — 4 раза", ok: (m) => m.weeksMet >= 4, adult: true },
+  { id: "d10", ico: "🥉", title: "10 дней", about: "10 активных дней", ok: (m) => m.days >= 10 },
+  { id: "d30", ico: "🥈", title: "30 дней", about: "30 активных дней", ok: (m) => m.days >= 30, adult: true },
+  { id: "d100", ico: "🥇", title: "100 дней", about: "100 активных дней", ok: (m) => m.days >= 100, adult: true },
+  { id: "eyes10", ico: "👁️", title: "Зоркий глаз", about: "Глаза — 10 дней", ok: (m) => m.eyes >= 10, adult: true },
+  { id: "p30", ico: "🏆", title: "30 дней пройдено", about: "Закончить 30-дневную программу", ok: (m) => m.p30, adult: true },
+  { id: "star10", ico: "🌟", title: "10 звёздочек", about: "10 зарядок", ok: (m) => m.stars >= 10, kid: true },
+  { id: "star50", ico: "💫", title: "50 звёздочек", about: "50 зарядок", ok: (m) => m.stars >= 50, kid: true },
+];
+const badgesFor = (p) => BADGES.filter((b) => p.kind === "kid" ? !b.adult : !b.kid);
+const earned = (p) => { const m = motivation(p); return badgesFor(p).filter((b) => b.ok(m)).map((b) => b.id); };
+/* Наклейки для ребёнка: за каждую зарядку — звёздочка и новая наклейка в альбом. */
+const STICKERS = [["🦁", "Львёнок"], ["🐼", "Панда"], ["🦊", "Лисичка"], ["🐯", "Тигрёнок"], ["🐨", "Коала"], ["🦄", "Единорог"],
+  ["🐬", "Дельфин"], ["🦖", "Динозаврик"], ["🐙", "Осьминожка"], ["🦋", "Бабочка"], ["🐢", "Черепашка"], ["🦉", "Совушка"],
+  ["🐧", "Пингвин"], ["🦒", "Жирафик"], ["🐘", "Слонёнок"], ["🐳", "Кит"], ["🌈", "Радуга"], ["🚀", "Ракета"],
+  ["🍓", "Клубничка"], ["🌻", "Подсолнух"], ["⚽", "Мячик"], ["🎈", "Шарик"], ["🏰", "Замок"], ["🌙", "Луна"]];
+const stickerName = (s) => (STICKERS.find((x) => x[0] === s) || [s, "Наклейка"])[1];
+function giveSticker(d, pid, what) {
+  const p = d.people[pid], have = new Set((p.stickers || []).map((x) => x.s));
+  const fresh = STICKERS.filter((x) => !have.has(x[0])), pool = fresh.length ? fresh : STICKERS;
+  const s = pool[Math.floor(Math.random() * pool.length)][0];
+  (p.stickers = p.stickers || []).push({ id: "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), d: today(), s, what, at: nowIso() });
+  return { s, isNew: !!fresh.length };
+}
+window.setWeekGoal = (pid, n) => change((d) => { const p = d.people[pid]; p.weekGoal = n; p.weekGoalAt = nowIso(); });
+/** Занятие закончено: отметка в календаре + награды. Возвращает HTML для экрана «Готово». */
+function complete(pid, kind, short) {
+  const before = new Set(earned(P(pid)));
+  let st = null;
+  change((d) => {
+    const p = d.people[pid]; p.done = p.done || {};
+    const a = p.done[today()] || (p.done[today()] = []); if (!a.includes(kind)) a.push(kind);
+    if (p.kind === "kid") st = giveSticker(d, pid, kind);
+  }, false);
+  const p = P(pid), m = motivation(p), fresh = badgesFor(p).filter((b) => b.ok(m) && !before.has(b.id));
+  const line = `🔥 ${m.streak.n} ${plural(m.streak.n, "день", "дня", "дней")} подряд · неделя ${Math.min(m.week, 7)} из ${m.goal}${m.week >= m.goal ? " ✓" : ""}`;
+  if (short) return `<div class="rw-short">${KIND_ICON[p.kind]} ${esc(p.name)}: ${st ? `${st.s} ⭐ ${m.stars} · ` : ""}${line}${fresh.map((b) => " · " + b.ico).join("")}</div>`;
+  const news = st ? `Новая наклейка: ${stickerName(st.s)}!` : fresh.length ? `Новая награда: ${fresh[0].title}` : "";
+  if (news) setTimeout(() => { if (!player) say(news); }, 1800);
+  return `<div class="reward">
+    ${st ? `<div class="sticker-new"><span class="stk pop">${st.s}</span><div><b>${st.isNew ? "Новая наклейка!" : "Ещё наклейка!"}</b><div>${esc(stickerName(st.s))}</div><div class="stars">⭐ ${m.stars} ${plural(m.stars, "звёздочка", "звёздочки", "звёздочек")}</div></div></div>` : ""}
+    <div class="rw-line">${line}</div>
+    ${fresh.map((b) => `<div class="badge-new"><span class="bico pop">${b.ico}</span><div><b>Новая награда!</b><div>${esc(b.title)}</div></div></div>`).join("")}
+  </div>`;
+}
+function weekStrip(p, m) {
+  const names = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"], t = today();
+  return `<div class="wstrip">${m.weekDays.map((d, i) => { const on = ((p.done || {})[d] || []).length;
+    return `<div class="wd-dot ${on ? "on" : ""} ${d === t ? "today" : ""} ${d > t ? "future" : ""}" title="${ruDate(d)}"><span>${names[i]}</span><i>${on ? "✓" : ""}</i></div>`; }).join("")}</div>`;
+}
+function motivationPanel(pid) {
+  const p = P(pid), m = motivation(p), kid = p.kind === "kid", got = new Set(earned(p));
+  const s = m.streak, left = Math.max(0, m.goal - m.week);
+  const msg = s.todayDone ? (left ? `Сегодня есть ✓ До цели недели — ${left} ${plural(left, "день", "дня", "дней")}.` : "Цель недели выполнена! 🎉")
+    : s.n ? `Позанимайся сегодня, чтобы не прервать серию.` : kid ? "Сделай зарядку — получишь звёздочку и наклейку!" : "Начни серию сегодня — хватит и 5 минут.";
+  const owned = {}; (p.stickers || []).forEach((x) => owned[x.s] = (owned[x.s] || 0) + 1);
+  return `<h2>${kid ? "Мои награды" : "Мотивация"}</h2>
+    <div class="motiv">
+      <div class="panel mstat">
+        <div class="streak"><span class="fire ${s.n ? "" : "off"}">🔥</span><div><b>${s.n}</b> <span>${plural(s.n, "день", "дня", "дней")} подряд</span><div class="muted small">рекорд: ${m.best} · всего активных дней: ${m.days}</div></div></div>
+        ${kid ? `<div class="stars big">⭐ ${m.stars} <span>${plural(m.stars, "звёздочка", "звёздочки", "звёздочек")}</span></div>` : ""}
+        <div class="muted">${msg}</div>
+        <div class="wgoal"><div class="row between"><b>Неделя: ${m.week} из ${m.goal}</b>${m.week >= m.goal ? '<span class="ok">🎯 выполнено</span>' : ""}</div>
+          <div class="bar"><i style="width:${Math.min(100, (m.week / m.goal) * 100)}%"></i></div>
+          ${weekStrip(p, m)}
+          <div class="muted small">Цель — дней в неделю:</div><div class="goal-pick">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<button class="chip ${n === m.goal ? "on" : ""}" data-k="g${n}" onclick="setWeekGoal('${pid}',${n})" aria-label="Цель ${n} ${plural(n, "день", "дня", "дней")} в неделю">${n}</button>`).join("")}</div>
+        </div>
+      </div>
+      ${kid ? `<div class="panel"><b>Альбом наклеек · ${Object.keys(owned).length} из ${STICKERS.length}</b>
+        <div class="album">${STICKERS.map(([e, n]) => owned[e] ? `<div class="slot got" title="${esc(n)}"><span>${e}</span>${owned[e] > 1 ? `<i>×${owned[e]}</i>` : ""}</div>` : `<div class="slot" title="Ещё не получена">?</div>`).join("")}</div></div>` : ""}
+      <div class="panel"><b>Награды · ${got.size} из ${badgesFor(p).length}</b>
+        <div class="badges">${badgesFor(p).map((b) => `<div class="badge ${got.has(b.id) ? "got" : ""}" title="${esc(b.about)}"><span class="bico">${b.ico}</span><b>${esc(b.title)}</b><span class="muted small">${esc(b.about)}</span></div>`).join("")}</div></div>
+    </div>`;
+}
+
 const lastKg = (p) => { const w = (p.weights || []).filter((x) => !x.deleted); return w.length ? w[w.length - 1].kg : p.kind === "woman" ? 62 : 75; };
 
 /* ================= вход Google и Drive ================= */
@@ -223,8 +336,9 @@ function homeView() {
     <div class="hero"><h1>Кто занимается?</h1><div class="muted">${new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" })}</div></div>
     <div class="tiles people">
       ${ps.map((p, i) => {
-        const d = (p.done || {})[t] || [];
+        const d = (p.done || {})[t] || [], m = motivation(p);
         return `<button class="tile" data-k="p-${p.id}" ${i === 0 ? "data-first" : ""} onclick="go('p/${p.id}')"><span class="ico">${KIND_ICON[p.kind]}</span><b>${esc(p.name)}</b>
+          <span class="mini"><span class="${m.streak.n ? "" : "dim"}">🔥 ${m.streak.n}</span><span class="${m.week >= m.goal ? "okc" : ""}">🎯 ${m.week}/${m.goal}</span>${p.kind === "kid" ? `<span>⭐ ${m.stars}</span>` : ""}</span>
           <span class="st ${d.length ? "ok" : ""}">${d.length ? "✓ Сегодня: " + d.map((x) => x === "eyes" ? "глаза" : "тренировка").join(", ") : "Сегодня ещё нет"}</span></button>`;
       }).join("")}
       ${ps.length > 1 ? `<button class="tile together" data-k="tog" onclick="go('together')"><span class="ico">👨‍👩‍👧</span><b>Вместе</b><span class="muted">Экран делится на части — у каждого своё упражнение</span></button>` : ""}
@@ -281,6 +395,7 @@ function personView(pid) {
       <button class="tile" data-k="fit" onclick="go('p/${pid}/fit')"><span class="ico">${p.kind === "kid" ? "🐰" : "💪"}</span><b>${p.kind === "kid" ? "Игры-зарядки" : "Тренировки"}</b><span class="muted">${PROGRAMS_FOR[p.kind].map((id) => FIT_PROGRAMS.find((x) => x.id === id).title.split(" · ")[0]).join(", ")}</span><span class="st ${d.includes("fit") ? "ok" : ""}">${d.includes("fit") ? "✓ Сегодня сделано" : "Сегодня ещё нет"}</span></button>
       ${p.kind === "kid" ? "" : `<button class="tile" data-k="weight" onclick="go('p/${pid}/weight')"><span class="ico">⚖️</span><b>Вес</b><span class="muted">Дневник, цель и график</span><span class="st">${ws.length ? `${ws[ws.length - 1].kg} кг · ${ruDate(ws[ws.length - 1].d)}` : "Запиши первый вес"}</span></button>`}
     </div>
+    ${motivationPanel(pid)}
     <h2>Календарь</h2>${calendar(pid)}`;
 }
 let calShift = 0;
@@ -305,7 +420,7 @@ function eyesView(pid, rid) {
   const p = P(pid), list = EYE_ROUTINES.filter((r) => p.kind !== "kid" || r.kid);
   const r = list.find((x) => x.id === rid);
   if (r) return runPlayer({ title: `${p.name} · ${r.title}`, steps: r.ids.map((x) => ({ kind: "work", ex: EYE[x], secs: EYE[x].seconds })), prep: 5,
-    onDone: () => mark(pid, "eyes"), back: `p/${pid}/eyes` });
+    onDone: () => complete(pid, "eyes"), back: `p/${pid}/eyes` });
   $view.innerHTML = `
     <div class="hero"><h1>👁️ Глаза · ${esc(p.name)}</h1><button class="btn" onclick="go('p/${pid}')">← Назад</button></div>
     <p class="muted">Следи за точкой только глазами, голова неподвижна.</p>
@@ -368,7 +483,10 @@ function startFit(pid, prog, st, w) {
   const p = P(pid);
   runPlayer({ title: `${p.name} · ${prog.title}${prog.days30 ? " · день " + st.day : prog.kid ? "" : " · " + LEVELS[st.level]}`, steps: stepsOf(w), prep: prog.kid ? 5 : 10,
     back: `p/${pid}/fit/${prog.id}`, kcal: p.kind === "kid" ? 0 : workoutKcal(w, lastKg(p)), kid: prog.kid,
-    onDone: () => { mark(pid, "fit"); if (prog.days30) setProg(pid, prog.id, (s) => { if (!s.fin.includes(s.day)) s.fin.push(s.day); s.day = Math.min(30, s.day + 1); }); } });
+    onDone: () => {
+      if (prog.days30) change((d) => { const x = d.people[pid]; x.fit = x.fit || {}; const s = progState(x, prog.id); if (!s.fin.includes(s.day)) s.fin.push(s.day); s.day = Math.min(30, s.day + 1); s.at = nowIso(); x.fit[prog.id] = s; }, false);
+      return complete(pid, "fit");
+    } });
 }
 
 /* ---------- вместе ---------- */
@@ -386,7 +504,7 @@ function togetherView(sub) {
         lanes: sel.map((p) => ({ name: p.name, icon: KIND_ICON[p.kind], ex: FX[TOGETHER[(i + 1) % TOGETHER.length][p.kind]] })) });
     });
     return runPlayer({ title: "Вместе: " + sel.map((p) => p.name).join(", "), steps, prep: 10, back: "together", together: true,
-      onDone: () => sel.forEach((p) => mark(p.id, "fit")) });
+      onDone: () => sel.map((p) => complete(p.id, "fit", true)).join("") });
   }
   const min = Math.round(((TOGETHER_WORK + TOGETHER_REST) * TOGETHER.length * togetherRounds + 60 * (togetherRounds - 1)) / 60);
   $view.innerHTML = `
@@ -480,10 +598,11 @@ function runPlayer({ title, steps, prep, onDone, back, kcal, kid, together }) {
   function finish() {
     stop(); player = null;
     const min = Math.max(1, Math.round((performance.now() - t0) / 60000));
-    onDone && onDone();
     say(kid ? "Ура! Ты молодец!" : "Готово! Молодец!");
+    const extra = (onDone && onDone()) || "";
     $view.innerHTML = `<div class="finish"><div class="big-ico">${kid ? "🌟" : "🎉"}</div><h1>${kid ? "Ура! Ты молодец!" : together ? "Готово! Вы молодцы!" : "Готово! Молодец!"}</h1>
       <p class="muted">${esc(title)} · ${min} мин${kcal ? ` · ≈ ${kcal} ккал` : ""}. Отмечено в календаре.</p>
+      ${extra}
       <div class="row"><button class="btn primary big" data-first onclick="go('${back}')">Хорошо</button><button class="btn" onclick="go('')">На главную</button></div></div>`;
     $view.querySelector("[data-first]").focus();
   }
