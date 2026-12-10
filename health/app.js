@@ -43,6 +43,15 @@ function mergePerson(a, b) {
   out.weights = [...wm.values()].sort((p, q) => p.d.localeCompare(q.d));
   const ga = a.goalAt || "", gb = b.goalAt || "";
   out.goal = ga >= gb ? a.goal : b.goal; out.goalAt = ga >= gb ? a.goalAt : b.goalAt;
+  // таблетки: список — по id, более свежая правка; отметки «выпил» — объединяются (день → ["<id>@HH:MM"])
+  if (a.pills || b.pills) {
+    const pm = new Map(); for (const x of [...(a.pills || []), ...(b.pills || [])]) { if (!x || !x.id) continue; const c = pm.get(x.id); if (!c || String(x.updatedAt || "") > String(c.updatedAt || "")) pm.set(x.id, x); }
+    out.pills = [...pm.values()];
+  }
+  if (a.pillDone || b.pillDone) {
+    out.pillDone = {};
+    for (const src of [a.pillDone || {}, b.pillDone || {}]) for (const [d, arr] of Object.entries(src)) out.pillDone[d] = [...new Set([...(out.pillDone[d] || []), ...arr])].sort();
+  }
   // новые поля (старые версии сайта их просто переносят): цель недели — более свежая правка, наклейки — объединяются по id
   if (a.weekGoal || b.weekGoal) { const wa = a.weekGoalAt || "", wb = b.weekGoalAt || ""; out.weekGoal = wa >= wb ? a.weekGoal : b.weekGoal; out.weekGoalAt = wa >= wb ? a.weekGoalAt : b.weekGoalAt; }
   if (a.stickers || b.stickers) {
@@ -342,6 +351,7 @@ function personRoute(pid, sec, a, b) {
   if (sec === "eyes") return eyesView(pid, a);
   if (sec === "fit") return fitView(pid, a, b);
   if (sec === "weight" && P(pid).kind !== "kid") return weightView(pid);
+  if (sec === "pills") return pillsView(pid, a);
   personView(pid);
 }
 
@@ -448,10 +458,11 @@ function personView(pid) {
   $view.innerHTML = `
     <div class="hero"><h1>${KIND_ICON[p.kind]} ${esc(p.name)}</h1>
       <div class="row"><button class="btn" onclick="go('')">← Все</button><button class="btn" onclick="go('edit/${pid}')">✎ Профиль</button></div></div>
-    <div class="tiles">
+    <div class="tiles four">
       <button class="tile" data-first data-k="eyes" onclick="go('p/${pid}/eyes')"><span class="ico">👁️</span><b>Глаза</b><span class="muted">${p.kind === "kid" ? "Глазки отдыхают" : "6 программ, 3–10 минут"}</span><span class="st ${d.includes("eyes") ? "ok" : ""}">${d.includes("eyes") ? "✓ Сегодня сделано" : "Сегодня ещё нет"}</span></button>
       <button class="tile" data-k="fit" onclick="go('p/${pid}/fit')"><span class="ico">${p.kind === "kid" ? "🐰" : "💪"}</span><b>${p.kind === "kid" ? "Игры-зарядки" : "Тренировки"}</b><span class="muted">${PROGRAMS_FOR[p.kind].map((id) => FIT_PROGRAMS.find((x) => x.id === id).title.split(" · ")[0]).join(", ")}</span><span class="st ${d.includes("fit") ? "ok" : ""}">${d.includes("fit") ? "✓ Сегодня сделано" : "Сегодня ещё нет"}</span></button>
       ${p.kind === "kid" ? "" : `<button class="tile" data-k="weight" onclick="go('p/${pid}/weight')"><span class="ico">⚖️</span><b>Вес</b><span class="muted">Дневник, цель и график</span><span class="st">${ws.length ? `${ws[ws.length - 1].kg} кг · ${ruDate(ws[ws.length - 1].d)}` : "Запиши первый вес"}</span></button>`}
+      ${pillTile(pid)}
     </div>
     ${motivationPanel(pid)}
     ${statsPanel(pid)}
@@ -870,6 +881,93 @@ function draw(ctx, cv, s, t, left, paused, fig) {
 }
 
 /* ---------- вес ---------- */
+/* ---------- таблетки: people[id].pills = [{ id, name, times: ["08:00"], from?, to?, note?, updatedAt, deleted }],
+   people[id].pillDone = { "YYYY-MM-DD": ["<id>@08:00", …] } ---------- */
+const livePills = (p) => (p.pills || []).filter((x) => !x.deleted);
+const pillActive = (x, d) => (!x.from || d >= x.from) && (!x.to || d <= x.to);
+const dosesOn = (p, d) => livePills(p).filter((x) => pillActive(x, d)).flatMap((x) => (x.times || []).map((t) => ({ pill: x, t, key: x.id + "@" + t }))).sort((a, b) => a.t.localeCompare(b.t));
+const takenOn = (p, d) => new Set((p.pillDone || {})[d] || []);
+function pillTile(pid) {
+  const p = P(pid), ds = dosesOn(p, today()), tk = takenOn(p, today()), left = ds.filter((x) => !tk.has(x.key));
+  return `<button class="tile" data-k="pills" onclick="go('p/${pid}/pills')"><span class="ico">💊</span><b>Таблетки</b><span class="muted">${livePills(p).length ? livePills(p).map((x) => esc(x.name)).join(", ") : "Добавь таблетку и время"}</span>
+    <span class="st ${ds.length && !left.length ? "ok" : ""}">${!ds.length ? "Сегодня ничего" : left.length ? `Сегодня: ${ds.length - left.length} из ${ds.length} · следующая ${left[0].t}` : "✓ Сегодня всё выпито"}</span></button>`;
+}
+window.pillTake = (pid, d, key, on) => change((dd) => { const p = dd.people[pid]; p.pillDone = p.pillDone || {}; const a = new Set(p.pillDone[d] || []);
+  on ? a.add(key) : a.delete(key); p.pillDone[d] = [...a].sort(); if (!p.pillDone[d].length) delete p.pillDone[d]; touchP(p); });
+let pillShift = 0;
+window.pillMove = (pid, n) => { pillShift += n; pillsView(pid); document.getElementById(n < 0 ? "plp" : "pln")?.focus(); };
+function pillCalendar(p) {
+  const now = new Date(), b = new Date(now.getFullYear(), now.getMonth() + pillShift, 1), days = new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate(), lead = (b.getDay() + 6) % 7, t = today();
+  let cells = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((x) => `<div class="wd">${x}</div>`).join("") + '<div class="day empty"></div>'.repeat(lead), full = 0, miss = 0;
+  for (let i = 1; i <= days; i++) {
+    const d = iso(new Date(b.getFullYear(), b.getMonth(), i)), ds = dosesOn(p, d), tk = takenOn(p, d), n = ds.filter((x) => tk.has(x.key)).length;
+    let mark = "";
+    if (ds.length && d <= t) { if (n === ds.length) { mark = "✓"; full++; } else if (d < t) { mark = n ? "◐" : "✗"; miss++; } else if (n) mark = "◐"; }
+    cells += `<div class="day ${d === t ? "today" : ""} ${mark === "✓" ? "pok" : mark === "✗" ? "pmiss" : ""}" title="${ruDate(d)}${ds.length ? ` · ${n} из ${ds.length}` : ""}"><span>${i}</span><span class="dots">${mark}</span></div>`;
+  }
+  return `<div class="cal"><div class="cal-head"><button class="btn" id="plp" onclick="pillMove('${p.id || ""}',-1)" aria-label="Прошлый месяц">‹</button>
+    <b>${b.toLocaleDateString("ru-RU", { month: "long", year: "numeric" })}</b>
+    <button class="btn" id="pln" onclick="pillMove('${p.id || ""}',1)" aria-label="Следующий месяц" ${pillShift >= 0 ? "disabled" : ""}>›</button></div>
+    <div class="cal-grid">${cells}</div><div class="legend">✓ всё выпито · ◐ не всё · ✗ пропуск · полных дней: ${full}, с пропусками: ${miss}</div></div>`;
+}
+function pillsView(pid, edit) {
+  const p = Object.assign({ id: pid }, P(pid)), t = today(), ds = dosesOn(p, t), tk = takenOn(p, t);
+  if (edit) return pillEdit(pid, edit);
+  $view.innerHTML = `
+    <div class="hero"><h1>💊 Таблетки · ${esc(p.name)}</h1><button class="btn" onclick="go('p/${pid}')">← Назад</button></div>
+    <h2>Сегодня</h2>
+    ${ds.length ? `<div class="doses">${ds.map((x, i) => `<div class="dose ${tk.has(x.key) ? "on" : ""}"><b>${x.t}</b><span>${esc(x.pill.name)}${x.pill.note ? `<small class="muted"> · ${esc(x.pill.note)}</small>` : ""}</span>
+      <button class="btn ${tk.has(x.key) ? "" : "primary"}" ${i === 0 ? "data-first" : ""} data-k="d-${x.key}" onclick="pillTake('${pid}','${t}','${x.key}',${!tk.has(x.key)})">${tk.has(x.key) ? "✓ Выпил — отменить" : "Выпил"}</button></div>`).join("")}</div>`
+      : '<p class="muted">На сегодня ничего не назначено.</p>'}
+    <h2>Мои таблетки</h2>
+    <div class="cards">${livePills(p).map((x) => `<button class="card" onclick="go('p/${pid}/pills/${x.id}')"><b>${esc(x.name)}</b><span class="muted">${(x.times || []).join(", ")}</span>
+      <span class="meta">${x.from || x.to ? `${x.from ? "с " + ruDate(x.from) : ""} ${x.to ? "по " + ruDate(x.to) : ""}` : "постоянно"}</span></button>`).join("")}
+      <button class="card" data-k="pnew" onclick="go('p/${pid}/pills/new')"><b>＋ Добавить таблетку</b><span class="muted">Название, время, с какого по какое</span></button></div>
+    ${NATIVE ? `<p class="muted small">Напоминания «Пора выпить …» с кнопкой «Выпил» приходят на телефон с приложением Why Not, где открыт этот профиль.</p>` : `<p class="muted small">Напоминания приходят в приложении Why Not на телефоне.</p>`}
+    <h2>Календарь</h2>${pillCalendar(p)}
+    <div class="note">Это не медицинский совет: дозу и время назначает врач. Приложение только напоминает.</div>`;
+  pillNative(pid);
+}
+function pillEdit(pid, id) {
+  const p = P(pid), x = (p.pills || []).find((y) => y.id === id) || { id: "pl" + Date.now().toString(36), name: "", times: ["08:00"], from: today(), to: "" };
+  let times = [...(x.times || [])];
+  $view.innerHTML = `
+    <div class="hero"><h1>💊 ${id === "new" ? "Новая таблетка" : "Таблетка"}</h1><button class="btn" onclick="history.back()">← Назад</button></div>
+    <div class="panel" style="max-width:720px">
+      <div class="field"><label for="pn">Название</label><input id="pn" maxlength="60" value="${esc(x.name || "")}" data-first></div>
+      <div class="field"><label>Время приёма</label><div class="row" id="ptimes"></div><div class="row"><input id="pt" type="time" value="20:00" style="max-width:10em"><button class="btn" id="pta">＋ Время</button></div></div>
+      <div class="field"><label for="pf">С какого дня</label><input id="pf" type="date" value="${x.from || ""}"></div>
+      <div class="field"><label for="pto">По какой день (пусто — постоянно)</label><input id="pto" type="date" value="${x.to || ""}"></div>
+      <div class="field"><label for="pno">Заметка (например, «после еды»)</label><input id="pno" maxlength="80" value="${esc(x.note || "")}"></div>
+      <div class="row"><button class="btn primary" id="psv">Сохранить</button>${id !== "new" ? '<button class="btn danger" id="pdel">Удалить</button>' : ""}</div>
+    </div>`;
+  const drawT = () => { document.getElementById("ptimes").innerHTML = times.sort().map((t, i) => `<button class="chip on" onclick="this.dispatchEvent(new CustomEvent('rm',{bubbles:true,detail:${i}}))">${t} ✕</button>`).join("") || '<span class="muted small">Добавь хотя бы одно время</span>'; };
+  document.getElementById("ptimes").addEventListener("rm", (e) => { times.splice(e.detail, 1); drawT(); });
+  document.getElementById("pta").onclick = () => { const v = document.getElementById("pt").value; if (v && !times.includes(v)) times.push(v); drawT(); };
+  drawT();
+  const save = (del) => {
+    const name = document.getElementById("pn").value.trim();
+    if (!del && (!name || !times.length)) return document.getElementById(name ? "pt" : "pn").focus();
+    change((d) => { const pp = d.people[pid]; pp.pills = pp.pills || []; let y = pp.pills.find((z) => z.id === x.id); if (!y) { y = { id: x.id }; pp.pills.push(y); }
+      if (del) y.deleted = true; else Object.assign(y, { name, times: [...times].sort(), from: document.getElementById("pf").value || null, to: document.getElementById("pto").value || null, note: document.getElementById("pno").value.trim() || null, deleted: false });
+      y.updatedAt = nowIso(); touchP(pp); }, false);
+    go(`p/${pid}/pills`);
+  };
+  document.getElementById("psv").onclick = () => save(false);
+  if (id !== "new") document.getElementById("pdel").onclick = () => { if (confirm(`Удалить «${x.name}»? Отметки останутся.`)) save(true); };
+}
+/** Приложение: напоминания на этом телефоне и отметки «Выпил», нажатые в уведомлении. */
+function pillNative(pid) {
+  if (!NATIVE || !NATIVE.pillSchedule) return;
+  try { NATIVE.pillSchedule(pid, P(pid).name, JSON.stringify(livePills(P(pid)).map((x) => ({ id: x.id, name: x.name, times: x.times, from: x.from || null, to: x.to || null }))), JSON.stringify(P(pid).pillDone || {})); } catch (e) { /* нет */ }
+}
+function pillFromNative() { // «Выпил» из уведомления → в файл
+  if (!NATIVE || !NATIVE.pillTaken) return;
+  let list = []; try { list = JSON.parse(NATIVE.pillTaken() || "[]"); } catch (e) { return; }
+  if (!list.length) return;
+  change((d) => { for (const x of list) { const p = d.people[x.pid]; if (!p) continue; p.pillDone = p.pillDone || {}; const a = new Set(p.pillDone[x.d] || []); a.add(x.key); p.pillDone[x.d] = [...a].sort(); touchP(p); } }, false);
+}
+
 function weightView(pid) {
   const p = P(pid), ws = (p.weights || []).filter((w) => !w.deleted);
   const cur = ws.length ? ws[ws.length - 1].kg : null, first = ws.length ? ws[0].kg : null;
@@ -933,5 +1031,7 @@ function chart(ws, goal) {
 if (NATIVE) { // в приложении: своя кнопка «назад», вход Google — в настройках приложения
   const home = document.querySelector(".home-link"); if (home) home.onclick = (e) => { e.preventDefault(); try { NATIVE.close(); } catch (x) { /* нет */ } };
 } else initAuth();
+pillFromNative();
+try { const pp = NATIVE && NATIVE.pillPid && NATIVE.pillPid(); if (pp && P(pp)) pillNative(pp); } catch (e) { /* нет */ }
 route();
 sync();
