@@ -15,7 +15,7 @@ const DOW = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"], MON = ["я
 const fmt = (s) => { const d = new Date(s + "T12:00:00"); return DOW[d.getDay()] + ", " + d.getDate() + " " + MON[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? " " + d.getFullYear() : ""); };
 const eur = (v) => v == null ? "— €" : v.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
 const SECTIONS = ["Дом", "Транспорт", "Сим-карты и контракты", "Личное", "Хобби", "Работа", "Развитие", "Покупки"];
-const COLL = { tasks: ["tasks", "notes", "sections"], family: ["tasks", "notes", "sections"], payments: ["contracts", "payments", "readings"], cards: ["cards"] };
+const COLL = { tasks: ["tasks", "notes", "sections"], family: ["tasks", "notes", "sections"], payments: ["contracts", "payments", "readings"], cards: ["cards"], mycards: ["cards"] };
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 let toastT; function toast(m) { const t = $("toast"); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2400); }
@@ -108,7 +108,7 @@ const q = encodeURIComponent;
    Personal (my tasks and notes): only my own files ('me' in owners), new file in my own «Мои задачи» folder or my Drive root.
    Family (shared tasks and notes, payments, cards): files shared with me count too, new file in «Why Not — семья» (may be the partner's shared folder).
    Duplicates are trashed only if ownedByMe; someone else's file is never touched. */
-const SHARED = { tasks: false, family: true, payments: true, cards: true };
+const SHARED = { tasks: false, family: true, payments: true, cards: true, mycards: false };
 const FOLDER = { personal: "Мои задачи", family: "Why Not — семья" };
 async function findAll(mod) {
   const mine = SHARED[mod] ? "" : " and 'me' in owners";
@@ -817,10 +817,17 @@ function editContract(c0) {
 }
 
 /* ---------------- cards ---------------- */
+/* Карты: «Мои» = mycards (личный файл why-not-my-cards.json, только свой), «Общие» = cards (папка «Why Not — семья»). */
+let cm = LS.get("whynot.cardScope") === "cards" ? "cards" : "mycards";
 function renderCards(out) {
-  const s = state.cards; if (!s) return missing(out, C.files.cards);
+  const box0 = el("div", "tabs");
+  [["mycards", "Мои"], ["cards", "Общие"]].forEach(([k, l]) => {
+    const b = el("button", "chip" + (cm === k ? " on" : ""), l); b.onclick = () => { cm = k; LS.set("whynot.cardScope", k); render(); }; box0.append(b);
+  });
+  out.append(box0, el("div", "muted small", cm === "cards" ? "Общие — видим оба (папка «Why Not — семья»)." : "Мои — видишь только ты."));
+  const s = state[cm]; if (!s) return missing(out, C.files[cm]);
   const cards = live(s.data.cards);
-  if (!cards.length) { out.append(el("div", "empty", "Карт пока нет — добавь их в приложении.")); return; }
+  if (!cards.length) { out.append(el("div", "empty", cm === "mycards" ? "Своих карт пока нет — добавь их в приложении во вкладке «Мои»." : "Общих карт пока нет — добавь их в приложении.")); return; }
   const box = el("div", "list");
   cards.forEach(c => {
     const r = el("div", "row"); const g = el("div", "grow"); g.append(el("div", null, c.name), el("div", "muted small", c.code ? "Показать код" : "Только приложение " + (c.appLabel || "")));
