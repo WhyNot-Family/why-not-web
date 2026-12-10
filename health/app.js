@@ -46,6 +46,10 @@ function mergePerson(a, b) {
     const sm = new Map(); for (const x of [...(a.stickers || []), ...(b.stickers || [])]) if (x && x.id && !sm.has(x.id)) sm.set(x.id, x);
     out.stickers = [...sm.values()].sort((p, q) => String(p.at || "").localeCompare(String(q.at || "")) || p.id.localeCompare(q.id));
   }
+  if (a.sessions || b.sessions) { // записи занятий (для статистики): объединяем по id
+    const sm = new Map(); for (const x of [...(a.sessions || []), ...(b.sessions || [])]) if (x && x.id && !sm.has(x.id)) sm.set(x.id, x);
+    out.sessions = [...sm.values()].sort((p, q) => String(p.at || "").localeCompare(String(q.at || "")) || p.id.localeCompare(q.id));
+  }
   if (a.badges || b.badges) { // полученные награды не отзываются: объединяем, дата — более ранняя
     out.badges = Object.assign({}, a.badges || {});
     for (const [k, v] of Object.entries(b.badges || {})) if (!out.badges[k] || v < out.badges[k]) out.badges[k] = v;
@@ -128,13 +132,15 @@ function giveSticker(d, pid, what) {
 }
 window.setWeekGoal = (pid, n) => change((d) => { const p = d.people[pid]; keepBadges(p); p.weekGoal = n; p.weekGoalAt = nowIso(); touchP(p); });
 /** Занятие закончено: отметка в календаре + награды. Возвращает HTML для экрана «Готово». */
-function complete(pid, kind, short) {
+function complete(pid, kind, short, info = {}) {
   const before = new Set(earned(P(pid)));
   let st = null;
   change((d) => {
     const p = d.people[pid]; p.done = p.done || {};
     const a = p.done[today()] || (p.done[today()] = []); if (!a.includes(kind)) a.push(kind);
     if (p.kind === "kid") st = giveSticker(d, pid, kind);
+    (p.sessions = p.sessions || []).push(Object.assign({ id: "z" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), d: today(), k: kind,
+      m: Math.max(1, Math.round(info.min || 1)) }, info.prog ? { p: info.prog } : {}, info.kcal ? { kcal: info.kcal } : {}, { at: nowIso() }));
     keepBadges(p); touchP(p);
   }, false);
   const p = P(pid), m = motivation(p), got = new Set(earned(p)), fresh = badgesFor(p).filter((b) => got.has(b.id) && !before.has(b.id));
@@ -311,6 +317,7 @@ function route(keepFocus) {
   const [pg, a, b, c] = parts;
   if (pg === "edit") editView(a);
   else if (pg === "together") togetherView(a);
+  else if (pg === "family") familyView();
   else if (pg === "p" && P(a) && !P(a).deleted) personRoute(a, b, c, parts[4]);
   else homeView();
   const f = (focusedId && $view.querySelector(`[data-k="${focusedId}"]`)) || $view.querySelector("[data-first]") || $view.querySelector("button, a[href], input");
@@ -318,7 +325,9 @@ function route(keepFocus) {
   if (!keepFocus) window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", () => route());
+let statPid = null;
 function personRoute(pid, sec, a, b) {
+  if (statPid !== pid) { statPid = pid; statShift = 0; calShift = 0; }
   if (sec === "eyes") return eyesView(pid, a);
   if (sec === "fit") return fitView(pid, a, b);
   if (sec === "weight" && P(pid).kind !== "kid") return weightView(pid);
@@ -350,7 +359,7 @@ function homeView() {
       }).join("")}
       ${ps.length > 1 ? `<button class="tile together" data-k="tog" onclick="go('together')"><span class="ico">👨‍👩‍👧</span><b>Вместе</b><span class="muted">Экран делится на части — у каждого своё упражнение</span></button>` : ""}
     </div>
-    <div class="row" style="margin-top:1.2em"><button class="btn" onclick="go('edit')">＋ Добавить человека</button></div>`;
+    <div class="row" style="margin-top:1.2em"><button class="btn" data-k="fam" onclick="go('family')">📅 Семейный календарь</button><button class="btn" onclick="go('edit')">＋ Добавить человека</button></div>`;
 }
 
 function editView(pid) {
@@ -403,8 +412,98 @@ function personView(pid) {
       ${p.kind === "kid" ? "" : `<button class="tile" data-k="weight" onclick="go('p/${pid}/weight')"><span class="ico">⚖️</span><b>Вес</b><span class="muted">Дневник, цель и график</span><span class="st">${ws.length ? `${ws[ws.length - 1].kg} кг · ${ruDate(ws[ws.length - 1].d)}` : "Запиши первый вес"}</span></button>`}
     </div>
     ${motivationPanel(pid)}
+    ${statsPanel(pid)}
     <h2>Календарь</h2>${calendar(pid)}`;
 }
+/* ================= статистика: неделя, месяц, семейный календарь ================= */
+let statRange = "week", statShift = 0, famShift = 0;
+const MONTHS = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"];
+function periodOf(range, shift) {
+  const t = today();
+  if (range === "week") { const s = addDays(weekStart(t), shift * 7), days = Array.from({ length: 7 }, (_, i) => addDays(s, i));
+    return { days, label: shift === 0 ? "Эта неделя" : shift === -1 ? "Прошлая неделя" : `${ruDate(days[0]).slice(0, 5)} – ${ruDate(days[6]).slice(0, 5)}` }; }
+  const now = new Date(), b = new Date(now.getFullYear(), now.getMonth() + shift, 1), n = new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate();
+  const m = MONTHS[b.getMonth()];
+  return { days: Array.from({ length: n }, (_, i) => iso(new Date(b.getFullYear(), b.getMonth(), i + 1))), label: `${m[0].toUpperCase() + m.slice(1)} ${b.getFullYear()}` };
+}
+function statOf(p, days) {
+  const set = new Set(days), ses = (p.sessions || []).filter((x) => set.has(x.d)), t = today();
+  const per = days.map((d) => { const k = (p.done || {})[d] || [], my = ses.filter((x) => x.d === d);
+    return { d, k, min: my.reduce((a, x) => a + (x.m || 0), 0), n: Math.max(my.length, k.length), future: d > t }; });
+  const ws = (p.weights || []).filter((w) => !w.deleted && set.has(w.d));
+  return { per, active: per.filter((x) => x.k.length).length, count: per.reduce((a, x) => a + x.n, 0), min: per.reduce((a, x) => a + x.min, 0),
+    kcal: ses.reduce((a, x) => a + (x.kcal || 0), 0), fit: per.filter((x) => x.k.includes("fit")).length, eyes: per.filter((x) => x.k.includes("eyes")).length,
+    wdiff: ws.length > 1 ? Math.round((ws[ws.length - 1].kg - ws[0].kg) * 10) / 10 : null, past: per.filter((x) => !x.future).length };
+}
+function bars(per, range) {
+  const W = 700, H = 170, n = per.length, gap = range === "week" ? 14 : 4, bw = (W - gap * (n - 1)) / n, mx = Math.max(10, ...per.map((x) => x.min));
+  const wd = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+  const T = 30; // место сверху под подписи минут
+  return `<svg class="bars" viewBox="0 ${-T} ${W} ${H + 30 + T}" role="img" aria-label="Минуты по дням">${per.map((x, i) => {
+    const h = x.min ? Math.max(8, (x.min / mx) * H) : x.k.length ? 8 : 3, X = i * (bw + gap);
+    const lab = range === "week" ? wd[i] : (i === 0 || (i + 1) % 5 === 0) ? String(i + 1) : "";
+    return `<rect x="${X.toFixed(1)}" y="${H - h}" width="${bw.toFixed(1)}" height="${h}" rx="${Math.min(8, bw / 3)}" fill="${x.k.length ? "var(--accent)" : "var(--card2)"}"${x.future ? ' opacity=".35"' : ""}><title>${ruDate(x.d)}${x.min ? ` · ${x.min} мин` : ""}</title></rect>`
+      + (x.min && range === "week" ? `<text x="${(X + bw / 2).toFixed(1)}" y="${H - h - 8}" text-anchor="middle" fill="var(--fg)" font-size="20" font-weight="700">${x.min}</text>` : "")
+      + (lab ? `<text x="${(X + bw / 2).toFixed(1)}" y="${H + 24}" text-anchor="middle" fill="var(--muted)" font-size="18">${lab}</text>` : "");
+  }).join("")}</svg>`;
+}
+window.statSet = (pid, r) => { statRange = r; statShift = 0; personView(pid); document.querySelector(`[data-k="st-${r}"]`)?.focus(); };
+window.statMove = (pid, n) => { statShift += n; personView(pid); document.getElementById(n < 0 ? "stp" : "stn")?.focus(); };
+function statsPanel(pid) {
+  const p = P(pid), kid = p.kind === "kid", per = periodOf(statRange, statShift), st = statOf(p, per.days), pr = statOf(p, periodOf(statRange, statShift - 1).days);
+  const diff = st.active - pr.active, word = statRange === "week" ? "неделе" : "месяце";
+  const tile = (v, l) => `<div class="stile"><b>${v}</b><span>${l}</span></div>`;
+  return `<h2>Статистика</h2>
+    <div class="panel stats">
+      <div class="row between"><div class="row">${[["week", "Неделя"], ["month", "Месяц"]].map(([k, l]) => `<button class="chip ${k === statRange ? "on" : ""}" data-k="st-${k}" onclick="statSet('${pid}','${k}')">${l}</button>`).join("")}</div>
+        <div class="row"><button class="btn" id="stp" onclick="statMove('${pid}',-1)" aria-label="Раньше">‹</button><b class="plabel">${esc(per.label)}</b><button class="btn" id="stn" onclick="statMove('${pid}',1)" aria-label="Позже" ${statShift >= 0 ? "disabled" : ""}>›</button></div></div>
+      <div class="stiles">
+        ${tile(`${st.active}<small> из ${per.days.length}</small>`, "активных дней")}
+        ${tile(st.count, plural(st.count, "занятие", "занятия", "занятий"))}
+        ${tile(st.min || "—", "минут")}
+        ${tile(`${st.fit} / ${st.eyes}`, kid ? "зарядка / глазки, дней" : "тренировки / глаза, дней")}
+        ${kid ? tile(`⭐ ${(p.stickers || []).filter((x) => per.days.includes(x.d)).length}`, "звёздочек") : tile(st.kcal ? "≈ " + st.kcal : "—", "ккал")}
+        ${kid ? "" : tile(st.wdiff == null ? "—" : `${st.wdiff > 0 ? "+" : ""}${st.wdiff} кг`, "вес за период")}
+      </div>
+      ${bars(st.per, statRange)}
+      <div class="muted small">${pr.active || st.active ? `На прошлой ${word}: ${pr.active} ${plural(pr.active, "день", "дня", "дней")}${diff > 0 ? ` · сейчас на ${diff} больше 💪` : diff < 0 && statShift < 0 ? ` · было на ${-diff} больше` : ""}.` : "Пока нет занятий за этот период."} Минуты считаются с этой версии сайта.</div>
+    </div>`;
+}
+const FAM_COLORS = ["#3fbf8f", "#f2b54a", "#5aa9e6", "#e57fb0", "#b48cf2", "#f08a5d"];
+window.famMove = (n) => { famShift += n; familyView(); document.getElementById(n < 0 ? "fmp" : "fmn")?.focus(); };
+function familyView() {
+  const ps = people(), per = periodOf("month", famShift), t = today();
+  const [fy, fm] = per.days[0].split("-").map(Number), lead = (new Date(fy, fm - 1, 1).getDay() + 6) % 7;
+  const first = (p) => String(p.name).trim().charAt(0).toUpperCase() || "?";
+  const color = (i) => FAM_COLORS[i % FAM_COLORS.length];
+  const ini = (p) => esc(ps.filter((q) => first(q) === first(p)).length > 1 ? String(p.name).trim().slice(0, 2) : first(p)); // одинаковые буквы — две буквы
+  const act = (p, d) => ((p.done || {})[d] || []).length > 0;
+  let cells = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((x) => `<div class="wd">${x}</div>`).join("") + '<div class="fday empty"></div>'.repeat(lead), all = 0;
+  for (const d of per.days) {
+    const who = ps.map((p, i) => act(p, d) ? `<i style="background:${color(i)}" title="${esc(p.name)}">${ini(p)}</i>` : "").join("");
+    const everyone = ps.length > 1 && ps.every((p) => act(p, d)); if (everyone) all++;
+    cells += `<div class="fday ${d === t ? "today" : ""} ${everyone ? "all" : ""} ${d > t ? "future" : ""}" title="${ruDate(d)}"><span>${Number(d.slice(8))}</span><div class="who">${who}</div></div>`;
+  }
+  const wk = periodOf("week", 0).days;
+  $view.innerHTML = `
+    <div class="hero"><h1>📅 Семейный календарь</h1><button class="btn" data-first onclick="go('')">← Назад</button></div>
+    <div class="fam">
+      <div class="panel">
+        <div class="cal-head"><button class="btn" id="fmp" onclick="famMove(-1)" aria-label="Прошлый месяц">‹</button><b style="text-transform:capitalize">${esc(per.label)}</b>
+          <button class="btn" id="fmn" onclick="famMove(1)" aria-label="Следующий месяц" ${famShift >= 0 ? "disabled" : ""}>›</button></div>
+        <div class="fgrid">${cells}</div>
+        <div class="legend">${ps.map((p, i) => `<span><i style="background:${color(i)}">${ini(p)}</i> ${esc(p.name)} — ${statOf(p, per.days).active}</span>`).join("")}${ps.length > 1 ? `<span>⭐ все вместе — ${all}</span>` : ""}</div>
+      </div>
+      <div class="panel">
+        <b>Эта неделя</b>
+        <table class="ftable"><thead><tr><th></th>${["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((x) => `<th>${x}</th>`).join("")}<th>Σ</th></tr></thead><tbody>
+          ${ps.map((p, i) => { const s = statOf(p, wk); return `<tr><th><i style="background:${color(i)}">${ini(p)}</i> ${esc(p.name)}</th>${wk.map((d) => { const k = (p.done || {})[d] || [];
+            return `<td class="${k.length ? "on" : ""} ${d > t ? "future" : ""}">${(k.includes("fit") ? "💪" : "") + (k.includes("eyes") ? "👁️" : "")}</td>`; }).join("")}<td><b>${s.active}</b>/${weekGoalOf(p)}${s.min ? `<div class="muted small">${s.min} мин</div>` : ""}</td></tr>`; }).join("")}
+        </tbody></table>
+      </div>
+    </div>`;
+}
+
 let calShift = 0;
 window.calMove = (pid, n) => { calShift += n; personView(pid); document.getElementById(n < 0 ? "calp" : "caln")?.focus(); };
 function calendar(pid) {
@@ -427,7 +526,7 @@ function eyesView(pid, rid) {
   const p = P(pid), list = EYE_ROUTINES.filter((r) => p.kind !== "kid" || r.kid);
   const r = list.find((x) => x.id === rid);
   if (r) return runPlayer({ title: `${p.name} · ${r.title}`, steps: r.ids.map((x) => ({ kind: "work", ex: EYE[x], secs: EYE[x].seconds })), prep: 5,
-    onDone: () => complete(pid, "eyes"), back: `p/${pid}/eyes` });
+    onDone: (min) => complete(pid, "eyes", false, { min, prog: "eyes-" + r.id }), back: `p/${pid}/eyes` });
   $view.innerHTML = `
     <div class="hero"><h1>👁️ Глаза · ${esc(p.name)}</h1><button class="btn" onclick="go('p/${pid}')">← Назад</button></div>
     <p class="muted">Следи за точкой только глазами, голова неподвижна.</p>
@@ -491,9 +590,9 @@ function startFit(pid, prog, st, w) {
   const p = P(pid);
   runPlayer({ title: `${p.name} · ${prog.title}${prog.days30 ? " · день " + st.day : prog.kid || prog.fixed ? "" : " · " + LEVELS[st.level]}`, steps: stepsOf(w), prep: prog.kid ? 5 : 10,
     back: `p/${pid}/fit/${prog.id}`, kcal: p.kind === "kid" ? 0 : workoutKcal(w, lastKg(p)), kid: prog.kid,
-    onDone: () => {
+    onDone: (min) => {
       if (prog.days30) change((d) => { const x = d.people[pid]; x.fit = x.fit || {}; const s = progState(x, prog.id); if (!s.fin.includes(s.day)) s.fin.push(s.day); s.day = Math.min(30, s.day + 1); s.at = nowIso(); x.fit[prog.id] = s; }, false);
-      return complete(pid, "fit");
+      return complete(pid, "fit", false, { min, prog: prog.id, kcal: p.kind === "kid" ? 0 : workoutKcal(w, lastKg(p)) });
     } });
 }
 
@@ -513,7 +612,7 @@ function togetherView(sub) {
         lanes: sel.map((p) => ({ name: p.name, icon: KIND_ICON[p.kind], ex: FX[SL[(i + 1) % SL.length][p.kind]] })) });
     });
     return runPlayer({ title: `Вместе · ${plan.title.toLowerCase()}: ` + sel.map((p) => p.name).join(", "), steps, prep: 10, back: "together", together: true,
-      onDone: () => sel.map((p) => complete(p.id, "fit", true)).join("") });
+      onDone: (min) => sel.map((p) => complete(p.id, "fit", true, { min, prog: "together-" + togetherPlan })).join("") });
   }
   const min = Math.round(((WK + RS) * SL.length * togetherRounds + 60 * (togetherRounds - 1)) / 60);
   $view.innerHTML = `
@@ -614,7 +713,7 @@ function runPlayer({ title, steps, prep, onDone, back, kcal, kid, together }) {
     if (ended) return; // завершить один раз: иначе таймер звал бы finish каждый кадр
     ended = true; stop(); player = null;
     const min = Math.max(1, Math.round((performance.now() - t0) / 60000));
-    const counted = workedEnough(), extra = counted ? (onDone && onDone()) || "" : "";
+    const counted = workedEnough(), extra = counted ? (onDone && onDone(min)) || "" : "";
     const head = !counted ? "Занятие закончено" : kid ? "Ура! Ты молодец!" : together ? "Готово! Вы молодцы!" : "Готово! Молодец!";
     if (counted) say(head);
     $view.innerHTML = `<div class="finish"><div class="big-ico">${!counted ? "⏭" : kid ? "🌟" : "🎉"}</div><h1>${head}</h1>
