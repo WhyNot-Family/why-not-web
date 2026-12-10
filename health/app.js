@@ -473,8 +473,9 @@ function fitView(pid, id, sub) {
     </div>
     ${restDay ? '<p class="muted">Сегодня отдых: прогулка, растяжка, сон. Мышцы растут, когда отдыхают.</p>' : ""}
     <h2>${kid ? "Что будем делать" : "Упражнения в круге"}</h2>
-    <ol class="steps">${w.steps.map((s) => `<li><span>${esc(s.ex.title)}${s.ex.gear ? ` <span class="muted small">· ${esc(s.ex.gear)}</span>` : ""}</span><span>${s.ex.timed ? s.amount + " сек" : "× " + s.amount}</span></li>`).join("")}</ol>
+    <ol class="steps">${w.steps.map((s) => `<li>${thumb(s.ex.id)}<span class="sn">${esc(s.ex.title)}${s.ex.gear ? ` <span class="muted small">· ${esc(s.ex.gear)}</span>` : ""}</span><span>${s.ex.timed ? s.amount + " сек" : "× " + s.amount}</span></li>`).join("")}</ol>
     ${prog.note ? `<div class="note">${esc(prog.note)}</div>` : ""}`;
+  paintThumbs();
 }
 function stepsOf(w) {
   const steps = [];
@@ -579,7 +580,7 @@ function runPlayer({ title, steps, prep, onDone, back, kcal, kid, together }) {
     left = s.secs ?? Infinity;
     if (together) {
       phase.textContent = s.kind === "prep" ? "Приготовьтесь" : s.kind === "rest" ? `${s.label || ""} Отдых · дальше:`.trim() : `Упражнение ${wi} из ${works.length}${s.rounds > 1 ? ` · круг ${s.round} из ${s.rounds}` : ""}`;
-      el("lanes").innerHTML = s.lanes.map((l) => `<div class="lane ${s.kind}"><div class="who">${l.icon} ${esc(l.name)}</div><div class="lt">${esc(l.ex.title)}</div><div class="lh">${esc(l.ex.how)}</div></div>`).join("");
+      el("lanes").innerHTML = s.lanes.map((l) => `<div class="lane ${s.kind}"><div class="who">${l.icon} ${esc(l.name)}</div><div class="lt">${esc(l.ex.title)}</div>${hasFigure(l.ex.id) ? `<canvas class="lfig" data-fig="${l.ex.id}" ${s.kind === "work" ? "" : 'data-rest="1"'} width="400" height="300" aria-hidden="true"></canvas>` : ""}<div class="lh">${esc(l.ex.how)}</div></div>`).join("");
       say(s.kind === "prep" ? "Приготовьтесь" : s.kind === "rest" ? "Отдых" : "Начали!");
     } else if (s.kind === "prep") {
       phase.textContent = "Приготовься"; el("ptitle").textContent = n.ex.title; el("phow").textContent = n.ex.how; el("pcau").textContent = "";
@@ -594,7 +595,7 @@ function runPlayer({ title, steps, prep, onDone, back, kcal, kid, together }) {
       el("pnext").textContent = n ? `Потом: ${n.ex.title}` : "Последнее!";
       say(s.reps ? `${s.ex.title}. ${s.reps} раз` : s.ex.title.replace(/^\S+\s/, (m) => /\p{Extended_Pictographic}/u.test(m) ? "" : m));
     }
-    if (el("stage")) el("stage").classList.toggle("guide", s.kind === "work" && !!s.ex.guide && s.ex.guide !== "none");
+    if (el("stage")) el("stage").classList.toggle("guide", !!figOf(s, n) || (s.kind === "work" && !!s.ex.guide && s.ex.guide !== "none"));
     paint();
   }
   function paint() {
@@ -639,7 +640,8 @@ function runPlayer({ title, steps, prep, onDone, back, kcal, kid, together }) {
       }
       if (left <= 0) { beep(1040, 250); goTo(idx + 1); if (ended) return; }
     }
-    if (ctx) draw(ctx, cv, cur(), now / 1000, left, paused);
+    if (ctx) draw(ctx, cv, cur(), now / 1000, left, paused, figOf(cur(), nextWork()));
+    if (together) paintLaneFigures(now / 1000, paused);
     raf = requestAnimationFrame(tick);
   }
   function stop() { ended = true; cancelAnimationFrame(raf); try { speechSynthesis.cancel(); } catch (e) { /* нет */ } }
@@ -652,12 +654,39 @@ function runPlayer({ title, steps, prep, onDone, back, kcal, kid, together }) {
   raf = requestAnimationFrame(tick);
 }
 
-/* Анимация: точка для глаз, дыхательный круг или кольцо таймера */
-function draw(ctx, cv, s, t, left, paused) {
+/** Фигурка для шага: само упражнение, а на подготовке и отдыхе — следующее. У упражнений для глаз своя анимация. */
+const figOf = (s, n) => { const e = s.kind === "work" ? s.ex : n && n.ex; return e && !e.guide && hasFigure(e.id) ? e.id : null; };
+let figT = 0, figLast = 0;
+function paintLaneFigures(t, paused) { // «Вместе»: у каждого своя фигурка
+  if (!paused) figT += Math.min(.1, t - figLast || 0); figLast = t;
+  const css = getComputedStyle(document.documentElement);
+  document.querySelectorAll("canvas.lfig").forEach((cv) => {
+    const c = cv.getContext("2d"), col = css.getPropertyValue(cv.dataset.rest ? "--rest" : "--accent").trim();
+    c.clearRect(0, 0, cv.width, cv.height); drawFigure(c, cv.dataset.fig, figT, 0, 0, cv.width, cv.height, col, col + "77");
+  });
+}
+/** Неподвижные картинки в списках упражнений. */
+function paintThumbs() {
+  const col = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+  document.querySelectorAll("canvas.thumb").forEach((cv) => { const c = cv.getContext("2d"), f = FIG[cv.dataset.fig];
+    c.clearRect(0, 0, cv.width, cv.height); drawFigure(c, cv.dataset.fig, f.period * (f.frames.length > 1 ? 1 / f.frames.length : 0), 0, 0, cv.width, cv.height, col, col + "77"); });
+}
+const thumb = (id, cls = "thumb") => hasFigure(id) ? `<canvas class="${cls}" data-fig="${id}" width="160" height="160" aria-hidden="true"></canvas>` : `<span class="${cls} none"></span>`;
+
+/* Анимация: фигурка упражнения, точка для глаз, дыхательный круг или кольцо таймера */
+function draw(ctx, cv, s, t, left, paused, fig) {
   const W = cv.width, c = W / 2;
   ctx.clearRect(0, 0, W, W);
   const css = getComputedStyle(document.documentElement), v = (n) => css.getPropertyValue(n).trim();
   const color = s.kind === "rest" ? v("--rest") : s.kind === "prep" ? v("--warn") : v("--accent"), line = v("--card2");
+  if (fig) {
+    if (!paused) figT += Math.min(.1, t - figLast || 0); figLast = t;
+    ctx.fillStyle = line; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(20, 20, W - 40, W - 40, 50); else ctx.rect(20, 20, W - 40, W - 40); ctx.fill();
+    if (s.secs) { const p = Math.max(0, Math.min(1, left / s.secs)); ctx.fillStyle = color + "44"; ctx.fillRect(70, 56, W - 140, 14); ctx.fillStyle = color; ctx.fillRect(70, 56, (W - 140) * p, 14); }
+    if (s.kind !== "work") { ctx.fillStyle = "#cfe0d7"; ctx.font = "600 40px system-ui"; ctx.textAlign = "center"; ctx.fillText("дальше:", c, 120); }
+    drawFigure(ctx, fig, figT, 70, s.kind === "work" ? 90 : 140, W - 140, W - (s.kind === "work" ? 260 : 310), color, color + "77");
+    return;
+  }
   const g = s.kind === "work" ? s.ex.guide : null;
   if (!g || g === "none" || s.reps) {
     ctx.lineWidth = 34; ctx.lineCap = "round";
