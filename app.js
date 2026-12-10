@@ -15,7 +15,7 @@ const DOW = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"], MON = ["я
 const fmt = (s) => { const d = new Date(s + "T12:00:00"); return DOW[d.getDay()] + ", " + d.getDate() + " " + MON[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? " " + d.getFullYear() : ""); };
 const eur = (v) => v == null ? "— €" : v.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
 const SECTIONS = ["Дом", "Транспорт", "Сим-карты и контракты", "Личное", "Хобби", "Работа", "Развитие", "Покупки"];
-const COLL = { tasks: ["tasks", "notes"], family: ["tasks", "notes"], payments: ["contracts", "payments", "readings"], cards: ["cards"], mycards: ["cards"] };
+const COLL = { tasks: ["tasks", "notes", "sections"], family: ["tasks", "notes", "sections"], payments: ["contracts", "payments", "readings"], cards: ["cards"], mycards: ["cards"] };
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 let toastT; function toast(m) { const t = $("toast"); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2400); }
@@ -32,11 +32,25 @@ function initAuth() {
       const p = pendingAuth; pendingAuth = null;
       if (r.error) { p && p.reject(new Error(r.error)); return; }
       token = r.access_token; tokenUntil = Date.now() + (Number(r.expires_in || 3600) - 60) * 1000;
+      saveToken();
       p && p.resolve(token);
     },
     error_callback: (e) => { const p = pendingAuth; pendingAuth = null; p && p.reject(new Error(e && e.type || "auth")); },
   });
+  // Токен ещё живой (Google даёт его примерно на час) — входим сразу, без нажатий.
+  const saved = LS.get("whynot.token"), r = remembered();
+  if (r && saved && saved.until > Date.now() && saved.email === r.email) {
+    token = saved.token; tokenUntil = saved.until;
+    $("who").textContent = r.email; $("login").hidden = true; $("app").hidden = false;
+    loadAll().catch(() => { token = null; LS.del("whynot.token"); showLogin(); });
+    return;
+  }
   showLogin();
+}
+/** «Запомнить меня»: токен лежит в этом браузере до конца его жизни (около часа) — новая вкладка и «Здоровье» входят без нажатий. */
+function saveToken() {
+  const r = remembered();
+  if (r && token) LS.set("whynot.token", { token, until: tokenUntil, email: r.email }); else LS.del("whynot.token");
 }
 
 function requestToken(interactive) {
@@ -68,6 +82,7 @@ $("loginBtn").onclick = async () => {
       const old = remembered();
       LS.set("whynot.remember", { email, until: old ? old.until : Date.now() + C.rememberDays * 86400000 });
     } else LS.del("whynot.remember");
+    saveToken();
     $("who").textContent = email;
     $("login").hidden = true; $("app").hidden = false;
     await loadAll();
@@ -75,7 +90,7 @@ $("loginBtn").onclick = async () => {
 };
 $("logout").onclick = () => {
   if (token && google.accounts.oauth2.revoke) google.accounts.oauth2.revoke(token, () => {});
-  token = null; LS.del("whynot.remember"); try { sessionStorage.removeItem("whynot.token"); } catch {} state = {}; showLogin();
+  token = null; LS.del("whynot.remember"); LS.del("whynot.token"); try { sessionStorage.removeItem("whynot.token"); } catch {} state = {}; showLogin();
 };
 
 /* ---------------- Drive ---------------- */
@@ -83,7 +98,7 @@ async function api(method, url, body, type) {
   let t;
   try { t = await getToken(); } catch { await requestToken(false); t = token; }
   const res = await fetch(url, { method, headers: Object.assign({ Authorization: "Bearer " + t }, body != null ? { "Content-Type": (type || "application/json") + "; charset=UTF-8" } : {}), body });
-  if (res.status === 401) { token = null; throw new Error("Сессия Google истекла — нажми ⟳"); }
+  if (res.status === 401) { token = null; LS.del("whynot.token"); showLogin(); throw new Error("Сессия Google истекла — нажми ⟳"); }
   if (!res.ok) throw new Error("Google Drive " + res.status);
   const text = await res.text();
   return text ? JSON.parse(text) : null;
@@ -175,7 +190,7 @@ const touch = (x) => { x.updatedAt = now(); return x; };
 const live = (arr) => (arr || []).filter(x => !x.deleted);
 
 /* ---------------- navigation ---------------- */
-let sec = LS.get("whynot.sec") || "tasks", taskView = "soon", taskSec = null, noteId = null;
+let sec = LS.get("whynot.sec") || "tasks", taskView = "route", taskSec = null, routeIdx = {}, routeWho = null, noteId = null;
 /* Tasks and notes: «Мои» = module "tasks" (personal file), «Общие» = module "family" (shared file). */
 let tm = LS.get("whynot.scope") === "family" ? "family" : "tasks";
 function scopeChips(out) {
@@ -223,11 +238,12 @@ function renderTasks(out) {
   const s = state[tm]; if (!s) return missing(out, C.files[tm]);
   const tasks = live(s.data.tasks);
   const tabs = el("div", "tabs");
-  [["soon", "По срокам"], ["sections", "Разделы"], ["done", "Сделано"]].forEach(([k, l]) => {
+  [["route", "Маршрут"], ["soon", "По срокам"], ["sections", "Разделы"], ["done", "Сделано"]].forEach(([k, l]) => {
     const b = el("button", "chip" + (taskView === k ? " on" : ""), l); b.onclick = () => { taskView = k; render(); }; tabs.append(b);
   });
   out.append(tabs);
-  if (taskView === "soon") {
+  if (taskView === "route") renderRoute(out, s.data);
+  else if (taskView === "soon") {
     const open = tasks.filter(t => !t.done).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.order - b.order);
     const by = {}; open.forEach(t => (by[bucket(t)] ??= []).push(t));
     BUCKETS.forEach(k => by[k] && out.append(group(k, by[k], true, k === "Просрочено" || k === "Сегодня")));
@@ -248,6 +264,74 @@ function renderTasks(out) {
     out.append(done.length ? group("Сделано", done, true, false) : el("div", "empty", "Пока ничего не отмечено."));
   }
   fab("+ Задача", () => editTask(null));
+}
+
+/* ---------- маршрут: станции = разделы (sections из файла, иначе прежние разделы), карточка станции, «Назад / Далее» ---------- */
+const WHO = { a: ["Аль-Фараби", "#4a9fd8"], z: ["Зарина", "#d8679f"], c: ["Claude", "#d89a4a"], b: ["Вместе", "#3fbf8f"] };
+function stations(data) {
+  const secs = live(data.sections || []).sort((a, b) => (a.order || 0) - (b.order || 0));
+  const tasks = live(data.tasks), used = new Set(), out = [];
+  secs.forEach(x => { const list = tasks.filter(t => t.section === x.id || t.section === x.title); list.forEach(t => used.add(t.id));
+    out.push({ key: x.id, title: x.title || "Раздел", short: x.short || x.title || "", about: x.about || [], tasks: list }); });
+  const rest = {}; tasks.filter(t => !used.has(t.id)).forEach(t => (rest[t.section || "Без раздела"] ??= []).push(t));
+  Object.keys(rest).sort((a, b) => ((SECTIONS.indexOf(a) + 1) || 99) - ((SECTIONS.indexOf(b) + 1) || 99) || a.localeCompare(b))
+    .forEach(k => out.push({ key: k, title: k, short: k, about: [], tasks: rest[k] }));
+  out.forEach(st => st.tasks.sort((a, b) => (a.order || 0) - (b.order || 0)));
+  return out;
+}
+const whoVisible = (t) => !routeWho || !t.who || t.who === "b" || t.who === routeWho;
+function renderRoute(out, data) {
+  const sts = stations(data);
+  if (!sts.length) { out.append(el("div", "empty", "Задач пока нет. Нажми «+ Задача».")); return; }
+  const doneOf = (st) => st.tasks.filter(t => t.done).length;
+  if (routeIdx[tm] == null) { const i = sts.findIndex(st => doneOf(st) < st.tasks.length); routeIdx[tm] = i < 0 ? 0 : i; }
+  const cur = Math.max(0, Math.min(sts.length - 1, routeIdx[tm]));
+  const go = (i) => { routeIdx[tm] = Math.max(0, Math.min(sts.length - 1, i)); render(); };
+  const line = el("div", "route-line");
+  sts.forEach((st, i) => {
+    const d = doneOf(st), all = st.tasks.length, fin = all > 0 && d === all;
+    const b = el("button", "station" + (fin ? " fin" : "") + (i === cur ? " cur" : ""));
+    b.append(el("span", "dot", fin ? "✓" : String(i + 1)), el("span", "sn", st.short), el("span", "sc", d + "/" + all));
+    b.onclick = () => go(i); line.append(b);
+  });
+  out.append(line);
+  setTimeout(() => line.querySelector(".cur")?.scrollIntoView({ inline: "center", block: "nearest" }), 0);
+  const who = el("div", "tabs");
+  [[null, "Все"], ["a", WHO.a[0]], ["z", WHO.z[0]], ["c", WHO.c[0]]].forEach(([k, l]) => {
+    const b = el("button", "chip" + (routeWho === k ? " on" : ""), l); b.onclick = () => { routeWho = k; render(); }; who.append(b);
+  });
+  out.append(who);
+  const st = sts[cur], d = doneOf(st);
+  const card = el("section", "route-card");
+  card.append(el("div", "muted small", "Станция " + (cur + 1) + " из " + sts.length), el("h2", null, st.title));
+  st.about.forEach(p => card.append(el("p", "muted", p)));
+  const bar = el("div", "rbar"); const fill = el("i"); fill.style.width = (st.tasks.length ? d / st.tasks.length * 100 : 0) + "%"; bar.append(fill);
+  card.append(bar, el("div", "muted small", d + " из " + st.tasks.length + " готово"));
+  const box = el("div", "list");
+  st.tasks.filter(whoVisible).forEach(t => {
+    const r = el("div", "row rtask" + (t.done ? " done" : ""));
+    const cb = el("input"); cb.type = "checkbox"; cb.checked = !!t.done;
+    cb.onchange = () => mutate(tm, dd => { const x = dd.tasks.find(y => y.id === t.id); x.done = cb.checked; x.doneAt = cb.checked ? now() : null; touch(x); });
+    const g = el("div", "grow"); g.append(el("div", "txt", t.text)); g.onclick = () => editTask(t);
+    if (t.note) g.append(el("div", "muted small", t.note));
+    const meta = el("div", "meta");
+    if (t.who && WHO[t.who]) { const w = el("span", "tag who", WHO[t.who][0]); w.style.background = WHO[t.who][1]; meta.append(w); }
+    if (t.when) meta.append(el("span", "tag", t.when));
+    const db = dueBadge(t); if (db) meta.append(db);
+    if (meta.childNodes.length) g.append(meta);
+    r.append(cb, g); box.append(r);
+  });
+  if (!box.childNodes.length) box.append(el("div", "empty", routeWho ? "Здесь нет задач для этого фильтра." : "На этой станции задач нет."));
+  card.append(box);
+  const nav = el("div", "actions route-nav");
+  const prev = el("button", "btn", "← Назад"); prev.disabled = cur === 0; prev.onclick = () => go(cur - 1);
+  const next = el("button", "btn primary", "Далее →"); next.disabled = cur === sts.length - 1; next.onclick = () => go(cur + 1);
+  nav.append(prev, next); card.append(nav);
+  let x0 = null; // свайп влево/вправо — как «Далее» / «Назад»
+  card.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  card.addEventListener("touchend", (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 70) go(cur + (dx < 0 ? 1 : -1)); });
+  taskSec = st.key;
+  out.append(card);
 }
 
 function group(title, list, showSec, late) {
@@ -291,10 +375,18 @@ function editTask(t) {
   dialog((body, close) => {
     body.append(el("h3", null, t ? "Задача" : "Новая задача"));
     const text = el("input"); text.type = "text"; text.value = t ? t.text : ""; text.maxLength = 300;
-    const secSel = el("select"); SECTIONS.forEach(s => { const o = el("option", null, s); o.value = s; secSel.append(o); }); secSel.value = t ? t.section : (taskSec || SECTIONS[0]);
+    const secSel = el("select"), secOpts = [];
+    live((state[tm] && state[tm].data.sections) || []).sort((a, b) => (a.order || 0) - (b.order || 0)).forEach(x => secOpts.push([x.id, x.title]));
+    SECTIONS.forEach(x => { if (!secOpts.some(o => o[1] === x)) secOpts.push([x, x]); });
+    if (t && t.section && !secOpts.some(o => o[0] === t.section)) secOpts.push([t.section, t.section]);
+    secOpts.forEach(([v, l]) => { const o = el("option", null, l); o.value = v; secSel.append(o); }); secSel.value = t ? t.section : (taskSec || secOpts[0][0]);
+    const whoSel = el("select"); [["", "—"], ["a", WHO.a[0]], ["z", WHO.z[0]], ["c", WHO.c[0]], ["b", WHO.b[0]]].forEach(([k, l]) => { const o = el("option", null, l); o.value = k; whoSel.append(o); }); whoSel.value = (t && t.who) || "";
+    const note = el("textarea"); note.rows = 2; note.value = (t && t.note) || "";
+    const when = el("input"); when.type = "text"; when.placeholder = "например: на этой неделе, до лета"; when.value = (t && t.when) || "";
     const due = el("input"); due.type = "date"; due.value = t && t.due ? t.due : "";
     const scope = el("select"); [["tasks", "Моя — видишь только ты"], ["family", "Общая — видим оба"]].forEach(([k, l]) => { const o = el("option", null, l); o.value = k; scope.append(o); }); scope.value = tm;
-    body.append(field("Что сделать", text), field("Чья", scope), field("Раздел", secSel), field("Срок", due));
+    body.append(field("Что сделать", text), field("Чья", scope), field("Раздел (станция)", secSel), field("Кто", whoSel), field("Когда", when), field("Срок", due), field("Заметка", note));
+    const extra = () => ({ who: whoSel.value || null, note: note.value.trim() || null, when: when.value.trim() || null });
     let subs = t ? JSON.parse(JSON.stringify(t.subtasks || [])) : [];
     const sl = el("div"); const drawSubs = () => {
       sl.replaceChildren();
@@ -322,17 +414,17 @@ function editTask(t) {
       const from = tm, to = scope.value;
       if (t && to !== from) {
         // Move: empty tombstone in one file (no text left there), new id in the other.
-        const moved = Object.assign(JSON.parse(JSON.stringify(t)), { id: "w" + Date.now().toString(36), text: v, section: secSel.value, due: due.value || null, subtasks: subs.filter(s => s.text.trim()), deleted: false });
+        const moved = Object.assign(JSON.parse(JSON.stringify(t)), Object.assign({ id: "w" + Date.now().toString(36), text: v, section: secSel.value, due: due.value || null, subtasks: subs.filter(s => s.text.trim()), deleted: false }, extra()));
         mutate(from, d => { const i = d.tasks.findIndex(y => y.id === t.id); d.tasks[i] = touch({ id: t.id, text: "", section: t.section, group: "", due: null, done: false, doneAt: null, subtasks: [], order: 0, deleted: true }); });
         mutate(to, d => { moved.order = d.tasks.reduce((m, x) => Math.max(m, x.order || 0), 0) + 1; d.tasks.push(touch(moved)); });
         return;
       }
       mutate(to, d => {
-        if (t) { const x = d.tasks.find(y => y.id === t.id); Object.assign(x, { text: v, section: secSel.value, due: due.value || null, subtasks: subs.filter(s => s.text.trim()) }); touch(x); }
+        if (t) { const x = d.tasks.find(y => y.id === t.id); Object.assign(x, { text: v, section: secSel.value, due: due.value || null, subtasks: subs.filter(s => s.text.trim()) }, extra()); touch(x); }
         else {
           const max = d.tasks.reduce((m, x) => Math.max(m, x.order || 0), 0);
-          d.tasks.push(touch({ id: "w" + Date.now().toString(36), text: v, section: secSel.value, group: "", due: due.value || null, done: false, doneAt: null,
-            subtasks: subs.filter(s => s.text.trim()), order: max + 1, deleted: false }));
+          d.tasks.push(touch(Object.assign({ id: "w" + Date.now().toString(36), text: v, section: secSel.value, group: "", due: due.value || null, done: false, doneAt: null,
+            subtasks: subs.filter(s => s.text.trim()), order: max + 1, deleted: false }, extra())));
         }
       });
     };
