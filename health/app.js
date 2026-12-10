@@ -46,6 +46,10 @@ function mergePerson(a, b) {
     const sm = new Map(); for (const x of [...(a.stickers || []), ...(b.stickers || [])]) if (x && x.id && !sm.has(x.id)) sm.set(x.id, x);
     out.stickers = [...sm.values()].sort((p, q) => String(p.at || "").localeCompare(String(q.at || "")) || p.id.localeCompare(q.id));
   }
+  if (a.badges || b.badges) { // полученные награды не отзываются: объединяем, дата — более ранняя
+    out.badges = Object.assign({}, a.badges || {});
+    for (const [k, v] of Object.entries(b.badges || {})) if (!out.badges[k] || v < out.badges[k]) out.badges[k] = v;
+  }
   return out;
 }
 function mergeAll(a, b) {
@@ -86,7 +90,8 @@ function motivation(p) {
     eyes: days.filter((d) => p.done[d].includes("eyes")).length,
     fit: days.filter((d) => p.done[d].includes("fit")).length,
     p30: Object.values(p.fit || {}).some((s) => (s.fin || []).includes(30)),
-    stars: (p.stickers || []).length,
+    // звёздочка — за каждую зарядку; дни до появления наклеек (старые отметки) тоже считаются
+    stars: (p.stickers || []).length + days.filter((d) => !(p.stickers || []).length || d < p.stickers.reduce((a, x) => (x.d < a ? x.d : a), "9999")).length,
   };
 }
 const BADGES = [
@@ -106,7 +111,8 @@ const BADGES = [
   { id: "star50", ico: "💫", title: "50 звёздочек", about: "50 зарядок", ok: (m) => m.stars >= 50, kid: true },
 ];
 const badgesFor = (p) => BADGES.filter((b) => p.kind === "kid" ? !b.adult : !b.kid);
-const earned = (p) => { const m = motivation(p); return badgesFor(p).filter((b) => b.ok(m)).map((b) => b.id); };
+const earned = (p) => { const m = motivation(p), kept = p.badges || {}; return badgesFor(p).filter((b) => kept[b.id] || b.ok(m)).map((b) => b.id); };
+const keepBadges = (p) => { const e = earned(p); if (!e.some((id) => !(p.badges || {})[id])) return; p.badges = p.badges || {}; e.forEach((id) => { if (!p.badges[id]) p.badges[id] = today(); }); };
 /* Наклейки для ребёнка: за каждую зарядку — звёздочка и новая наклейка в альбом. */
 const STICKERS = [["🦁", "Львёнок"], ["🐼", "Панда"], ["🦊", "Лисичка"], ["🐯", "Тигрёнок"], ["🐨", "Коала"], ["🦄", "Единорог"],
   ["🐬", "Дельфин"], ["🦖", "Динозаврик"], ["🐙", "Осьминожка"], ["🦋", "Бабочка"], ["🐢", "Черепашка"], ["🦉", "Совушка"],
@@ -120,7 +126,7 @@ function giveSticker(d, pid, what) {
   (p.stickers = p.stickers || []).push({ id: "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), d: today(), s, what, at: nowIso() });
   return { s, isNew: !!fresh.length };
 }
-window.setWeekGoal = (pid, n) => change((d) => { const p = d.people[pid]; p.weekGoal = n; p.weekGoalAt = nowIso(); });
+window.setWeekGoal = (pid, n) => change((d) => { const p = d.people[pid]; keepBadges(p); p.weekGoal = n; p.weekGoalAt = nowIso(); touchP(p); });
 /** Занятие закончено: отметка в календаре + награды. Возвращает HTML для экрана «Готово». */
 function complete(pid, kind, short) {
   const before = new Set(earned(P(pid)));
@@ -129,8 +135,9 @@ function complete(pid, kind, short) {
     const p = d.people[pid]; p.done = p.done || {};
     const a = p.done[today()] || (p.done[today()] = []); if (!a.includes(kind)) a.push(kind);
     if (p.kind === "kid") st = giveSticker(d, pid, kind);
+    keepBadges(p); touchP(p);
   }, false);
-  const p = P(pid), m = motivation(p), fresh = badgesFor(p).filter((b) => b.ok(m) && !before.has(b.id));
+  const p = P(pid), m = motivation(p), got = new Set(earned(p)), fresh = badgesFor(p).filter((b) => got.has(b.id) && !before.has(b.id));
   const line = `🔥 ${m.streak.n} ${plural(m.streak.n, "день", "дня", "дней")} подряд · неделя ${Math.min(m.week, 7)} из ${m.goal}${m.week >= m.goal ? " ✓" : ""}`;
   if (short) return `<div class="rw-short">${KIND_ICON[p.kind]} ${esc(p.name)}: ${st ? `${st.s} ⭐ ${m.stars} · ` : ""}${line}${fresh.map((b) => " · " + b.ico).join("")}</div>`;
   const news = st ? `Новая наклейка: ${stickerName(st.s)}!` : fresh.length ? `Новая награда: ${fresh[0].title}` : "";
@@ -528,6 +535,9 @@ function runPlayer({ title, steps, prep, onDone, back, kcal, kid, together }) {
   const all = [{ kind: "prep", secs: prep, lanes: first.lanes }, ...steps];
   const works = all.filter((s) => s.kind === "work");
   let idx = 0, left = prep, paused = false, last = performance.now(), raf = 0;
+  // засчитываем, только если позанимались хотя бы половину времени (а не пролистали «Дальше»)
+  const need = (s) => s.secs || (s.reps || 0) * 3, spent = new Map(), planned = works.reduce((a, s) => a + need(s), 0);
+  const workedEnough = () => works.reduce((a, s) => a + Math.min(spent.get(s) || 0, need(s)), 0) >= planned * 0.5;
   const t0 = performance.now();
   $view.innerHTML = together ? `
     <div class="tplayer">
@@ -595,13 +605,17 @@ function runPlayer({ title, steps, prep, onDone, back, kcal, kid, together }) {
     else { el("pnum").textContent = fmtMin(left); if (el("punit")) el("punit").textContent = paused ? "пауза" : left >= 60 ? "мин" : "сек"; }
   }
   function goTo(i) { if (i >= all.length) return finish(); idx = Math.max(1, Math.min(all.length - 1, i)); paused = false; show(); }
+  let ended = false;
   function finish() {
-    stop(); player = null;
+    if (ended) return; // завершить один раз: иначе таймер звал бы finish каждый кадр
+    ended = true; stop(); player = null;
     const min = Math.max(1, Math.round((performance.now() - t0) / 60000));
-    say(kid ? "Ура! Ты молодец!" : "Готово! Молодец!");
-    const extra = (onDone && onDone()) || "";
-    $view.innerHTML = `<div class="finish"><div class="big-ico">${kid ? "🌟" : "🎉"}</div><h1>${kid ? "Ура! Ты молодец!" : together ? "Готово! Вы молодцы!" : "Готово! Молодец!"}</h1>
-      <p class="muted">${esc(title)} · ${min} мин${kcal ? ` · ≈ ${kcal} ккал` : ""}. Отмечено в календаре.</p>
+    const counted = workedEnough(), extra = counted ? (onDone && onDone()) || "" : "";
+    const head = !counted ? "Занятие закончено" : kid ? "Ура! Ты молодец!" : together ? "Готово! Вы молодцы!" : "Готово! Молодец!";
+    if (counted) say(head);
+    $view.innerHTML = `<div class="finish"><div class="big-ico">${!counted ? "⏭" : kid ? "🌟" : "🎉"}</div><h1>${head}</h1>
+      <p class="muted">${esc(title)} · ${min} мин${kcal ? ` · ≈ ${kcal} ккал` : ""}${counted ? ". Отмечено в календаре." : ""}</p>
+      ${counted ? "" : `<div class="note">Пролистано слишком быстро — не засчитано. Чтобы получить отметку${kid ? ", звёздочку и наклейку" : " и награды"}, позанимайся хотя бы половину времени.</div>`}
       ${extra}
       <div class="row"><button class="btn primary big" data-first onclick="go('${back}')">Хорошо</button><button class="btn" onclick="go('')">На главную</button></div></div>`;
     $view.querySelector("[data-first]").focus();
@@ -612,8 +626,10 @@ function runPlayer({ title, steps, prep, onDone, back, kcal, kid, together }) {
   el("bprev").onclick = () => goTo(idx - 1);
   el("bexit").onclick = () => go(back);
   function tick(now) {
+    if (ended) return;
     const dt = Math.min(1, (now - last) / 1000); last = now;
     const s = cur();
+    if (!paused && s.kind === "work") spent.set(s, (spent.get(s) || 0) + dt);
     if (!paused && Number.isFinite(left)) {
       const before = Math.ceil(left); left -= dt; const after = Math.ceil(left);
       if (after !== before) {
@@ -621,12 +637,12 @@ function runPlayer({ title, steps, prep, onDone, back, kcal, kid, together }) {
         if (!together && s.kind === "work" && s.secs >= 30 && after === Math.floor(s.secs / 2) && /каждую|Меняй ногу|другой|другую ногу/.test(s.ex.title + s.ex.how)) { beep(990, 200); say("Смена стороны"); }
         paint();
       }
-      if (left <= 0) { beep(1040, 250); goTo(idx + 1); }
+      if (left <= 0) { beep(1040, 250); goTo(idx + 1); if (ended) return; }
     }
     if (ctx) draw(ctx, cv, cur(), now / 1000, left, paused);
     raf = requestAnimationFrame(tick);
   }
-  function stop() { cancelAnimationFrame(raf); try { speechSynthesis.cancel(); } catch (e) { /* нет */ } }
+  function stop() { ended = true; cancelAnimationFrame(raf); try { speechSynthesis.cancel(); } catch (e) { /* нет */ } }
   player = { stop, key(e) {
     if (e.key === " " || e.key === "MediaPlayPause") { e.preventDefault(); main(); return true; }
     if (e.key === "MediaTrackNext") { goTo(idx + 1); return true; }
