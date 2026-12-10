@@ -207,6 +207,8 @@ let token = null, tokenUntil = 0, tokenClient = null, pending = null, fileId = n
 const remembered = () => { const r = LS.get("whynot.remember"); return r && r.until > Date.now() ? r : null; };
 (function takeHandoff() { // вход, переданный со страницы Why Not (та же вкладка)
   try { const h = JSON.parse(sessionStorage.getItem("whynot.token")); if (h && h.until > Date.now()) { token = h.token; tokenUntil = h.until; } } catch (e) { /* нет */ }
+  // «Запомнить меня» на сайте: токен в этом браузере до конца его жизни (около часа) — вход без нажатий.
+  const s = LS.get("whynot.token"), r = remembered(); if (!token && s && r && s.email === r.email && s.until > Date.now()) { token = s.token; tokenUntil = s.until; }
 })();
 function initAuth() {
   if (!window.google || !google.accounts || !google.accounts.oauth2) { setTimeout(initAuth, 200); return; }
@@ -215,6 +217,7 @@ function initAuth() {
     callback: (r) => { const p = pending; pending = null; if (r.error) return p && p.reject(new Error(r.error));
       token = r.access_token; tokenUntil = Date.now() + (Number(r.expires_in || 3600) - 60) * 1000;
       try { sessionStorage.setItem("whynot.token", JSON.stringify({ token, until: tokenUntil })); } catch (e) { /* нет */ }
+      { const rr = remembered(); if (rr) LS.set("whynot.token", { token, until: tokenUntil, email: rr.email }); else try { localStorage.removeItem("whynot.token"); } catch (e) { /* нет */ } }
       p && p.resolve(token); },
     error_callback: (e) => { const p = pending; pending = null; p && p.reject(new Error((e && e.type) || "auth")); },
   });
@@ -230,7 +233,7 @@ const hasToken = () => token && Date.now() < tokenUntil;
 async function api(method, url, body) {
   if (!hasToken()) throw new Error("auth");
   const res = await fetch(url, { method, headers: Object.assign({ Authorization: "Bearer " + token }, body != null ? { "Content-Type": "application/json; charset=UTF-8" } : {}), body });
-  if (res.status === 401) { token = null; throw new Error("auth"); }
+  if (res.status === 401) { token = null; try { localStorage.removeItem("whynot.token"); } catch (e) { /* нет */ } throw new Error("auth"); }
   if (!res.ok) throw new Error("Google Drive " + res.status);
   const t = await res.text(); return t ? JSON.parse(t) : null;
 }
