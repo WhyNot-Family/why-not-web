@@ -76,6 +76,22 @@ const FIG = (() => {
   def("k_hug", 3, [P({ a: [160, 290], A: [200, 70] }), P({ a: [15, 5], A: [345, 355], lift: .02 })], { front: true });
   def("box", .9, [P({ a: [90, 90], A: [150, 40], l: [160, 180], L: [200, 180] }), P({ a: [150, 40], A: [90, 90], l: [160, 180], L: [200, 180] })]);
   def("circles", 1, [P({ a: [80, 80], A: [280, 280] }), P({ a: [100, 100], A: [260, 260] })], { front: true });
+  // разминка, офис, перед сном
+  def("easysquat", 2.4, [sqUp, P({ t: 25, a: [88, 88], A: [88, 88], l: [125, 200], L: [125, 200] })]);
+  def("armswing", 1.6, [P({ a: [200, 200], A: [200, 200] }), P({ a: [20, 20], A: [20, 20] })]);
+  def("reach", 2.6, [P({ a: [170, 175], A: [190, 185] }), P({ a: [8, 2], A: [352, 358], lift: .04 })], { front: true });
+  const bendR = P({ t: 15, a: [175, 180], A: [330, 20], l: [172, 180], L: [188, 180] });
+  def("sidebend", 4, [bendR, P({ t: 0, a: [168, 180], A: [192, 180], l: [172, 180], L: [188, 180] }),
+    P({ t: 345, A: [185, 180], a: [30, 340], l: [172, 180], L: [188, 180] }), P({ t: 0, a: [168, 180], A: [192, 180], l: [172, 180], L: [188, 180] })], { front: true });
+  def("chestopen", 3, [P({ a: [190, 180], A: [190, 180] }), P({ t: 356, a: [215, 205], A: [215, 205], head: -8 })]);
+  const seat = P({ a: [160, 95], A: [160, 95], l: [90, 180], L: [90, 180] });
+  def("seatcat", 3.4, [Object.assign({}, seat, { t: 8, bend: -.05, head: -15 }), Object.assign({}, seat, { t: 18, bend: .06, head: 30 })], { prop: "chair" });
+  def("seatfold", 4, [Object.assign({}, seat, { t: 5 }), Object.assign({}, seat, { t: 75, a: [180, 180], A: [180, 180], head: 40 })], { prop: "chair" });
+  def("bellybreath", 4, [P({ t: 90, a: [270, 270], A: [300, 240], l: [312, 200], L: [312, 200] }), P({ t: 90, bend: .03, a: [270, 270], A: [300, 240], l: [312, 200], L: [312, 200] })]);
+  def("kneehug", 3, [P({ t: 90, a: [300, 340], A: [300, 340], l: [20, 260], L: [20, 260] }), P({ t: 86, a: [310, 345], A: [310, 345], l: [40, 250], L: [40, 250] })]);
+  def("supinetwist", 5, [P({ t: 90, a: [92, 92], A: [92, 92], l: [320, 210], L: [320, 210] }), P({ t: 90, a: [92, 92], A: [92, 92], l: [285, 195], L: [295, 200] })]);
+  def("legsup", 4, [P({ t: 90, a: [270, 270], A: [270, 270], l: [0, 0], L: [0, 0] }), P({ t: 90, a: [270, 270], A: [270, 270], l: [355, 355], L: [355, 355] })]);
+  F.butterfly = F.k_butterfly;
   return F;
 })();
 
@@ -112,6 +128,9 @@ function drawFigure(ctx, id, t, x, y, w, h, color, far) {
   // пол и опора
   ctx.strokeStyle = far; ctx.lineWidth = Math.max(2, sc * .012);
   ctx.beginPath(); ctx.moveTo(x + w * .08, gy); ctx.lineTo(x + w * .92, gy); ctx.stroke();
+  if (f.prop === "chair") { const sx = X(p.hip), sy = Y(p.hip) + sc * .04, half = sc * .14; ctx.lineWidth = Math.max(3, sc * .02);
+    ctx.beginPath(); ctx.moveTo(sx - half, gy); ctx.lineTo(sx - half, sy); ctx.lineTo(sx + half, sy); ctx.lineTo(sx + half, gy);
+    ctx.moveTo(sx - half, sy); ctx.lineTo(sx - half, sy - sc * .32); ctx.stroke(); }
   if (f.prop === "wall") { const wx = X(p.hip) - sc * .06; ctx.lineWidth = Math.max(3, sc * .02); ctx.beginPath(); ctx.moveTo(wx, gy); ctx.lineTo(wx, gy - sc * 1); ctx.stroke(); }
   const lw = Math.max(4, sc * .055);
   const line = (q, c, wd) => { ctx.strokeStyle = c; ctx.lineWidth = wd; ctx.beginPath(); ctx.moveTo(X(q[0]), Y(q[0])); for (let j = 1; j < q.length; j++) ctx.lineTo(X(q[j]), Y(q[j])); ctx.stroke(); };
