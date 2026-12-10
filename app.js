@@ -75,7 +75,7 @@ $("loginBtn").onclick = async () => {
 };
 $("logout").onclick = () => {
   if (token && google.accounts.oauth2.revoke) google.accounts.oauth2.revoke(token, () => {});
-  token = null; LS.del("whynot.remember"); state = {}; showLogin();
+  token = null; LS.del("whynot.remember"); try { sessionStorage.removeItem("whynot.token"); } catch {} state = {}; showLogin();
 };
 
 /* ---------------- Drive ---------------- */
@@ -186,7 +186,9 @@ function scopeChips(out) {
   out.append(box, el("div", "muted small", tm === "family" ? "Общие — видим оба (папка «Why Not — семья»)." : "Мои — видишь только ты."));
 }
 const TITLES = { tasks: "Задачи", notes: "Заметки", payments: "Финансы и платежи", cards: "Карты магазинов" };
-document.querySelectorAll(".navi").forEach(b => b.onclick = () => { sec = b.dataset.sec; LS.set("whynot.sec", sec); closeNav(); render(); });
+/* «Здоровье» — отдельная страница health/: передаём ей вход в этой же вкладке, чтобы не входить второй раз. */
+$("toHealth").onclick = () => { try { if (token && Date.now() < tokenUntil) sessionStorage.setItem("whynot.token", JSON.stringify({ token, until: tokenUntil })); } catch {} };
+document.querySelectorAll(".navi[data-sec]").forEach(b => b.onclick = () => { sec = b.dataset.sec; LS.set("whynot.sec", sec); closeNav(); render(); });
 $("menu").onclick = () => { $("nav").classList.add("open"); $("scrim").hidden = false; };
 $("scrim").onclick = closeNav;
 function closeNav() { $("nav").classList.remove("open"); $("scrim").hidden = true; }
@@ -194,7 +196,7 @@ $("refresh").onclick = () => loadAll(true);
 window.addEventListener("focus", () => { if (!$("app").hidden) loadAll(false); });
 
 function render() {
-  document.querySelectorAll(".navi").forEach(b => b.classList.toggle("on", b.dataset.sec === sec));
+  document.querySelectorAll(".navi[data-sec]").forEach(b => b.classList.toggle("on", b.dataset.sec === sec));
   $("title").textContent = TITLES[sec];
   const out = $("out"); out.replaceChildren();
   document.querySelectorAll(".fab").forEach(f => f.remove());
