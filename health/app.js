@@ -10,6 +10,15 @@ const FILE = C.healthFile, FAMILY = "Why Not — семья", CACHE = "whynot.he
 const LS = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
              set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* приватный режим */ } } };
 const nowIso = () => new Date().toISOString();
+/** «Удалено · Отменить»: подсказка внизу на 6 секунд, «Отменить» возвращает удалённое. */
+let undoT = 0;
+function undoToast(msg, fn) {
+  let t = document.getElementById("undo");
+  if (!t) { t = document.createElement("div"); t.id = "undo"; t.className = "undo-bar"; document.body.append(t); }
+  t.innerHTML = ""; const sp = document.createElement("span"); sp.textContent = msg; const b = document.createElement("button"); b.className = "btn"; b.textContent = "Отменить";
+  b.onclick = () => { t.hidden = true; fn(); }; t.append(sp, b); t.hidden = false; b.focus();
+  clearTimeout(undoT); undoT = setTimeout(() => { t.hidden = true; }, 6000);
+}
 const pad = (n) => String(n).padStart(2, "0");
 const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const today = () => iso(new Date());
@@ -442,7 +451,7 @@ function editView(pid) {
         `<button class="chip ${k === kind ? "on" : ""}" data-kind="${k}">${KIND_ICON[k]} ${l}</button>`).join("")}</div></div>
       <p class="muted small" id="kh"></p>
       <div class="row"><button class="btn primary" id="sv">Сохранить</button>
-      ${people().length ? `<button class="btn" onclick="history.back()">Отмена</button>` : ""}
+      ${people().length ? `<button class="btn" onclick="history.back()">Отменить</button>` : ""}
       ${p ? `<button class="btn danger" id="del">Удалить профиль</button>` : ""}</div>
     </div>`;
   const hint = () => { document.getElementById("kh").textContent = { man: "Программы: похудение, пресс, дома, гантели, руки, осанка.", woman: "Программы: стройность, ягодицы и ноги, бережный кор, дома, гантели, осанка.", kid: "Игровые программы для детей 4–7 лет: зверобика, зарядка, равновесие. Без счёта и веса." }[kind]; };
@@ -461,6 +470,7 @@ function editView(pid) {
   if (p) document.getElementById("del").onclick = () => {
     if (!confirm(`Удалить профиль «${p.name}» со всеми отметками?`)) return;
     change((d) => { d.people[pid].deleted = true; touchP(d.people[pid]); }, false); go("");
+    undoToast(`Профиль «${p.name}» удалён`, () => change((d) => { d.people[pid].deleted = false; touchP(d.people[pid]); }));
   };
   if (!people().length) {
     const done = document.createElement("p"); done.className = "muted small"; done.textContent = "Потом можно добавить ещё людей с главной.";
@@ -964,7 +974,7 @@ function pillEdit(pid, id) {
       <div class="field"><label for="pf">С какого дня</label><input id="pf" type="date" value="${x.from || ""}"></div>
       <div class="field"><label for="pto">По какой день (пусто — постоянно)</label><input id="pto" type="date" value="${x.to || ""}"></div>
       <div class="field"><label for="pno">Заметка (например, «после еды»)</label><input id="pno" maxlength="80" value="${esc(x.note || "")}"></div>
-      <div class="row"><button class="btn primary" id="psv">Сохранить</button>${id !== "new" ? '<button class="btn danger" id="pdel">Удалить</button>' : ""}</div>
+      <div class="row"><button class="btn primary" id="psv">Сохранить</button><button class="btn" onclick="history.back()">Отменить</button>${id !== "new" ? '<button class="btn danger" id="pdel">Удалить</button>' : ""}</div>
     </div>`;
   const drawT = () => { document.getElementById("ptimes").innerHTML = times.sort().map((t, i) => `<button class="chip on" onclick="this.dispatchEvent(new CustomEvent('rm',{bubbles:true,detail:${i}}))">${t} ✕</button>`).join("") || '<span class="muted small">Добавь хотя бы одно время</span>'; };
   document.getElementById("ptimes").addEventListener("rm", (e) => { times.splice(e.detail, 1); drawT(); });
@@ -978,6 +988,7 @@ function pillEdit(pid, id) {
       y.updatedAt = nowIso(); touchP(pp); }, false);
     pillNative(pid);
     go(`p/${pid}/pills`);
+    if (del) undoToast(`«${x.name}» удалена`, () => { change((d) => { const y = (d.people[pid].pills || []).find((z) => z.id === x.id); if (y) { y.deleted = false; y.updatedAt = nowIso(); touchP(d.people[pid]); } }); pillNative(pid); });
   };
   document.getElementById("psv").onclick = () => save(false);
   if (id !== "new") document.getElementById("pdel").onclick = () => { if (confirm(`Удалить «${x.name}»? Отметки останутся.`)) save(true); };
@@ -1038,6 +1049,7 @@ function weightView(pid) {
 window.delW = (pid, d) => {
   if (!confirm(`Удалить запись ${ruDate(d)}?`)) return;
   change((dd) => { const w = (dd.people[pid].weights || []).find((x) => x.d === d); if (w) { w.deleted = true; w.at = nowIso(); } });
+  undoToast(`Запись ${ruDate(d)} удалена`, () => change((dd) => { const w = (dd.people[pid].weights || []).find((x) => x.d === d); if (w) { w.deleted = false; w.at = nowIso(); } }));
 };
 function chart(ws, goal) {
   if (ws.length < 2) return '<p class="muted small">График появится после двух записей.</p>';
