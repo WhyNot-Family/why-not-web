@@ -261,3 +261,8 @@ input, select { background: var(--card2); border: 2px solid var(--line); border-
 .dose.on b { color: var(--accent); }
 .day.pok { background: #24433a; }
 .day.pmiss .dots { color: #f08a7c; }
+
+/* Таблетки: выбранный день; приложение: «← Why Not» видна всегда */
+.cal-grid button.day { font: inherit; color: inherit; }
+.day.sel { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(63, 191, 143, .35); }
+body.native .top-right .home-link { display: inline-flex !important; font-weight: 700; }

@@ -256,6 +256,15 @@ window.__whynotMerge = (txt) => { // приложение: скачанный ф
   if (changed && !player) setTimeout(() => route(true), 0);
   return JSON.stringify(merged);
 };
+/** Приложение: системное «Назад». На главной «Кто занимается?» — выход в Why Not, иначе — на шаг назад по разделу. */
+window.__whynotBack = () => {
+  if (player) { player.stop(); player = null; }
+  const h = location.hash.replace(/^#/, "");
+  if (!h) { try { NATIVE.close(); } catch (e) { /* нет */ } return "close"; }
+  const parts = h.split("/"); // p/<id>/<раздел>/<…> → на уровень выше; p/<id> → главная
+  go(parts[0] === "p" && parts.length > 2 ? parts.slice(0, parts.length - 1).join("/") : "");
+  return "up";
+};
 window.__whynotSynced = (err) => setSync(err ? "warn" : "ok", err || "сохранено в Google Drive");
 async function doSync() {
   if (NATIVE) { setSync("busy", "сохраняю…"); try { NATIVE.sync(); } catch (e) { setSync("warn", "сохранено на телефоне"); } return; }
@@ -910,22 +919,31 @@ function pillCalendar(p) {
     const d = iso(new Date(b.getFullYear(), b.getMonth(), i)), ds = dosesOn(p, d), tk = takenOn(p, d), n = ds.filter((x) => tk.has(x.key)).length;
     let mark = "";
     if (ds.length && d <= t) { if (n === ds.length) { mark = "✓"; full++; } else if (d < t) { mark = n ? "◐" : "✗"; miss++; } else if (n) mark = "◐"; }
-    cells += `<div class="day ${d === t ? "today" : ""} ${mark === "✓" ? "pok" : mark === "✗" ? "pmiss" : ""}" title="${ruDate(d)}${ds.length ? ` · ${n} из ${ds.length}` : ""}"><span>${i}</span><span class="dots">${mark}</span></div>`;
+    const cls = `day ${d === t ? "today" : ""} ${mark === "✓" ? "pok" : mark === "✗" ? "pmiss" : ""} ${d === pillDay ? "sel" : ""}`, tip = `${ruDate(d)}${ds.length ? ` · ${n} из ${ds.length}` : ""}`;
+    // прошедший или сегодняшний день с приёмами — можно открыть и отметить «Выпил»; будущие — нельзя
+    cells += ds.length && d <= t ? `<button class="${cls}" data-k="pd-${d}" title="${tip}" onclick="pillPick('${p.id}','${d}')"><span>${i}</span><span class="dots">${mark}</span></button>`
+      : `<div class="${cls}" title="${tip}"><span>${i}</span><span class="dots">${mark}</span></div>`;
   }
   return `<div class="cal"><div class="cal-head"><button class="btn" id="plp" onclick="pillMove('${p.id || ""}',-1)" aria-label="Прошлый месяц">‹</button>
     <b>${b.toLocaleDateString("ru-RU", { month: "long", year: "numeric" })}</b>
     <button class="btn" id="pln" onclick="pillMove('${p.id || ""}',1)" aria-label="Следующий месяц" ${pillShift >= 0 ? "disabled" : ""}>›</button></div>
     <div class="cal-grid">${cells}</div><div class="legend">✓ всё выпито · ◐ не всё · ✗ пропуск · полных дней: ${full}, с пропусками: ${miss}</div></div>`;
 }
+/** Выбранный в календаре день (null — сегодня): его приёмы можно отметить задним числом. */
+let pillDay = null;
+window.pillPick = (pid, d) => { pillDay = d === today() ? null : d; pillsView(pid); document.querySelector(pillDay ? '[data-k="pday"]' : "[data-first]")?.focus(); window.scrollTo({ top: 0, behavior: "smooth" }); };
 function pillsView(pid, edit) {
-  const p = Object.assign({ id: pid }, P(pid)), t = today(), ds = dosesOn(p, t), tk = takenOn(p, t);
+  const p = Object.assign({ id: pid }, P(pid)), t = today();
+  if (pillDay && pillDay > t) pillDay = null;
+  const day = pillDay || t, ds = dosesOn(p, day), tk = takenOn(p, day);
   if (edit) return pillEdit(pid, edit);
   $view.innerHTML = `
     <div class="hero"><h1>💊 Таблетки · ${esc(p.name)}</h1><button class="btn" onclick="go('p/${pid}')">← Назад</button></div>
-    <h2>Сегодня</h2>
+    <h2>${day === t ? "Сегодня" : `${ruDate(day)} <button class="chip" data-k="pday" onclick="pillPick('${pid}','${t}')">← к сегодня</button>`}</h2>
+    ${day !== t ? '<p class="muted small">Отметка задним числом: если забыл нажать «Выпил» в тот день.</p>' : ""}
     ${ds.length ? `<div class="doses">${ds.map((x, i) => `<div class="dose ${tk.has(x.key) ? "on" : ""}"><b>${x.t}</b><span>${esc(x.pill.name)}${x.pill.note ? `<small class="muted"> · ${esc(x.pill.note)}</small>` : ""}</span>
-      <button class="btn ${tk.has(x.key) ? "" : "primary"}" ${i === 0 ? "data-first" : ""} data-k="d-${x.key}" onclick="pillTake('${pid}','${t}','${x.key}',${!tk.has(x.key)})">${tk.has(x.key) ? "✓ Выпил — отменить" : "Выпил"}</button></div>`).join("")}</div>`
-      : '<p class="muted">На сегодня ничего не назначено.</p>'}
+      <button class="btn ${tk.has(x.key) ? "" : "primary"}" ${i === 0 ? "data-first" : ""} data-k="d-${x.key}" onclick="pillTake('${pid}','${day}','${x.key}',${!tk.has(x.key)})">${tk.has(x.key) ? "✓ Выпил — отменить" : "Выпил"}</button></div>`).join("")}</div>`
+      : `<p class="muted">${day === t ? "На сегодня" : "На этот день"} ничего не назначено.</p>`}
     <h2>Мои таблетки</h2>
     <div class="cards">${livePills(p).map((x) => `<button class="card" onclick="go('p/${pid}/pills/${x.id}')"><b>${esc(x.name)}</b><span class="muted">${(x.times || []).join(", ")}</span>
       <span class="meta">${x.from || x.to ? `${x.from ? "с " + ruDate(x.from) : ""} ${x.to ? "по " + ruDate(x.to) : ""}` : "постоянно"}</span></button>`).join("")}
@@ -1041,8 +1059,9 @@ function chart(ws, goal) {
 }
 
 /* ================= старт ================= */
-if (NATIVE) { // в приложении: своя кнопка «назад», вход Google — в настройках приложения
-  const home = document.querySelector(".home-link"); if (home) home.onclick = (e) => { e.preventDefault(); try { NATIVE.close(); } catch (x) { /* нет */ } };
+if (NATIVE) { // в приложении: кнопка «← Why Not» всегда видна и ведёт на главный экран приложения; вход Google — в настройках приложения
+  document.body.classList.add("native");
+  const home = document.querySelector(".home-link"); if (home) { home.textContent = "← Why Not"; home.onclick = (e) => { e.preventDefault(); try { NATIVE.close(); } catch (x) { /* нет */ } }; }
 } else initAuth();
 pillFromNative();
 pillPids().forEach((pp) => pillNative(pp)); // обновить расписание напоминаний по свежим данным
