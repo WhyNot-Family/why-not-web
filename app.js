@@ -233,7 +233,84 @@ function dueBadge(t) {
   return el("span", "due " + cls, b === "Просрочено" ? "Просрочено · " + fmt(t.due) : b === "Сегодня" || b === "Завтра" ? b : fmt(t.due));
 }
 
+/* ---------- модули-цели: станции с полем module (личный или общий файл задач) — плитка и свой маршрут ---------- */
+let goalSel = null; // { mod, file: "tasks" | "family" }
+const GOAL_ICONS = ["🎯", "💼", "🛂", "📚", "🏃", "💰", "🏠", "✈️", "🎓", "❤️"];
+function goalModules(file) {
+  const d = state[file] && state[file].data; if (!d) return [];
+  const m = new Map();
+  live(d.sections || []).filter(x => x.module).sort((a, b) => (a.order || 0) - (b.order || 0)).forEach(x => {
+    const g = m.get(x.module) || { mod: x.module, file, title: x.moduleTitle || x.module, icon: x.moduleIcon || "🎯", keys: new Set() };
+    if (x.moduleTitle) g.title = g.title === x.module ? x.moduleTitle : g.title; if (x.moduleIcon && g.icon === "🎯") g.icon = x.moduleIcon;
+    g.keys.add(x.id); g.keys.add(x.title); m.set(x.module, g);
+  });
+  return [...m.values()].map(g => { const t = live(d.tasks).filter(x => g.keys.has(x.section)); return Object.assign(g, { done: t.filter(x => x.done).length, total: t.length }); });
+}
+function goalTiles(out) {
+  const gs = [...goalModules("tasks"), ...goalModules("family")];
+  const box = el("div", "goal-tiles");
+  gs.forEach(g => {
+    const b = el("button", "goal-tile");
+    b.append(el("span", "gi", g.icon), el("b", null, g.title), el("span", "muted small", (g.total ? "Сделано " + g.done + " из " + g.total : "Станции и шаги") + (g.file === "family" ? " · общий" : " · личный")));
+    b.onclick = () => { goalSel = { mod: g.mod, file: g.file }; tm = g.file; render(); }; box.append(b);
+  });
+  const add = el("button", "goal-tile add"); add.append(el("span", "gi", "＋"), el("b", null, "Модуль-цель")); add.onclick = newGoal; box.append(add);
+  out.append(box);
+}
+function renderGoal(out) {
+  const g = goalModules(goalSel.file).find(x => x.mod === goalSel.mod);
+  const back = el("button", "btn", "← Все задачи"); back.onclick = () => { goalSel = null; render(); };
+  if (!g) { out.append(back, el("div", "empty", "Модуль не найден — возможно, его перенесли. Нажми ⟳.")); return; }
+  tm = g.file;
+  const head = el("div", "goal-head"); head.append(el("h2", null, g.icon + " " + g.title), back); out.append(head);
+  const sc = el("div", "tabs");
+  [["tasks", "Личный"], ["family", "Общий"]].forEach(([k, l]) => {
+    const b = el("button", "chip" + (g.file === k ? " on" : ""), l);
+    b.onclick = () => { if (g.file !== k && confirm(k === "family" ? "Сделать общим? Станции и задачи модуля перейдут в общий файл — их увидит и партнёр." : "Сделать личным? Станции и задачи модуля перейдут в твой личный файл — партнёр их больше не увидит.")) moveGoal(g, k); };
+    sc.append(b);
+  });
+  out.append(sc, el("div", "muted small", g.file === "family" ? "Общий — видим оба." : "Личный — видишь только ты."));
+  renderRoute(out, state[g.file].data, g.mod);
+  const addSt = el("button", "btn", "+ Станция");
+  addSt.onclick = () => { const t = prompt("Название станции"); if (!t || !t.trim()) return;
+    mutate(g.file, d => { d.sections = d.sections || []; const max = d.sections.filter(x => x.module === g.mod).reduce((m, x) => Math.max(m, x.order || 0), 0);
+      d.sections.push(touch({ id: "s" + Date.now().toString(36), title: t.trim(), short: t.trim().slice(0, 18), about: [], order: max + 1, deleted: false, module: g.mod, moduleTitle: g.title, moduleIcon: g.icon })); }); };
+  out.append(addSt);
+  fab("+ Задача", () => editTask(null));
+}
+/** «Личный / Общий»: сначала копия в новый файл (те же id), потом пустые отметки deleted в старом — без потерь. */
+async function moveGoal(g, to) {
+  const from = g.file, d0 = state[from].data;
+  const secs = live(d0.sections || []).filter(x => x.module === g.mod), keys = new Set(secs.flatMap(x => [x.id, x.title]));
+  const tasks = live(d0.tasks).filter(t => keys.has(t.section));
+  const ids = new Set([...secs, ...tasks].map(x => x.id));
+  await mutate(to, d => { d.sections = (d.sections || []).filter(x => !ids.has(x.id)); d.tasks = d.tasks.filter(x => !ids.has(x.id));
+    secs.forEach(x => d.sections.push(touch(JSON.parse(JSON.stringify(x))))); tasks.forEach(x => d.tasks.push(touch(JSON.parse(JSON.stringify(x))))); });
+  await mutate(from, d => { d.sections = (d.sections || []).map(x => ids.has(x.id) ? touch({ id: x.id, deleted: true }) : x);
+    d.tasks = d.tasks.map(x => ids.has(x.id) ? touch({ id: x.id, text: "", section: "", group: "", due: null, done: false, doneAt: null, subtasks: [], order: 0, deleted: true }) : x); });
+  goalSel = { mod: g.mod, file: to }; tm = to; render();
+}
+function newGoal() {
+  dialog((body, close) => {
+    body.append(el("h3", null, "Новый модуль-цель"));
+    const title = el("input"); title.type = "text"; title.maxLength = 40;
+    const icon = el("select"); GOAL_ICONS.forEach(e => { const o = el("option", null, e); o.value = e; icon.append(o); });
+    const scope = el("select"); [["tasks", "Личный — видишь только ты"], ["family", "Общий — видим оба"]].forEach(([k, l]) => { const o = el("option", null, l); o.value = k; scope.append(o); });
+    const first = el("input"); first.type = "text"; first.value = "Начало";
+    body.append(field("Название цели", title), field("Значок", icon), field("Чей", scope), field("Первая станция", first));
+    const act = el("div", "actions"); const cancel = el("button", "btn", "Отмена"); cancel.onclick = close;
+    const ok = el("button", "btn primary", "Создать");
+    ok.onclick = () => { if (!title.value.trim() || !first.value.trim()) return title.focus(); close();
+      const mod = "m" + Date.now().toString(36), file = scope.value;
+      mutate(file, d => { d.sections = d.sections || []; d.sections.push(touch({ id: "s" + Date.now().toString(36), title: first.value.trim(), short: first.value.trim().slice(0, 18), about: [], order: 1, deleted: false, module: mod, moduleTitle: title.value.trim(), moduleIcon: icon.value })); });
+      goalSel = { mod, file }; tm = file; render(); };
+    act.append(cancel, ok); body.append(act); setTimeout(() => title.focus(), 30);
+  });
+}
+
 function renderTasks(out) {
+  if (goalSel) return renderGoal(out);
+  goalTiles(out);
   scopeChips(out);
   const s = state[tm]; if (!s) return missing(out, C.files[tm]);
   const tasks = live(s.data.tasks);
@@ -268,11 +345,15 @@ function renderTasks(out) {
 
 /* ---------- маршрут: станции = разделы (sections из файла, иначе прежние разделы), карточка станции, «Назад / Далее» ---------- */
 const WHO = { a: ["Аль-Фараби", "#4a9fd8"], z: ["Зарина", "#d8679f"], c: ["Claude", "#d89a4a"], b: ["Вместе", "#3fbf8f"] };
-function stations(data) {
-  const secs = live(data.sections || []).sort((a, b) => (a.order || 0) - (b.order || 0));
+/* module = null — обычные «Задачи» (без станций модулей-целей и их задач); иначе — только станции модуля. */
+function stations(data, module = null) {
+  const all = live(data.sections || []).sort((a, b) => (a.order || 0) - (b.order || 0));
+  const secs = all.filter(x => (x.module || null) === module);
   const tasks = live(data.tasks), used = new Set(), out = [];
+  if (!module) all.filter(x => x.module).forEach(x => tasks.filter(t => t.section === x.id || t.section === x.title).forEach(t => used.add(t.id)));
   secs.forEach(x => { const list = tasks.filter(t => t.section === x.id || t.section === x.title); list.forEach(t => used.add(t.id));
     out.push({ key: x.id, title: x.title || "Раздел", short: x.short || x.title || "", about: x.about || [], tasks: list }); });
+  if (module) { out.forEach(st => st.tasks.sort((a, b) => (a.order || 0) - (b.order || 0))); return out; }
   const rest = {}; tasks.filter(t => !used.has(t.id)).forEach(t => (rest[t.section || "Без раздела"] ??= []).push(t));
   Object.keys(rest).sort((a, b) => ((SECTIONS.indexOf(a) + 1) || 99) - ((SECTIONS.indexOf(b) + 1) || 99) || a.localeCompare(b))
     .forEach(k => out.push({ key: k, title: k, short: k, about: [], tasks: rest[k] }));
@@ -280,13 +361,13 @@ function stations(data) {
   return out;
 }
 const whoVisible = (t) => !routeWho || !t.who || t.who === "b" || t.who === routeWho;
-function renderRoute(out, data) {
-  const sts = stations(data);
-  if (!sts.length) { out.append(el("div", "empty", "Задач пока нет. Нажми «+ Задача».")); return; }
+function renderRoute(out, data, module = null) {
+  const sts = stations(data, module), rk = tm + "/" + (module || "");
+  if (!sts.length) { out.append(el("div", "empty", module ? "Станций пока нет. Нажми «+ Станция»." : "Задач пока нет. Нажми «+ Задача».")); return; }
   const doneOf = (st) => st.tasks.filter(t => t.done).length;
-  if (routeIdx[tm] == null) { const i = sts.findIndex(st => doneOf(st) < st.tasks.length); routeIdx[tm] = i < 0 ? 0 : i; }
-  const cur = Math.max(0, Math.min(sts.length - 1, routeIdx[tm]));
-  const go = (i) => { routeIdx[tm] = Math.max(0, Math.min(sts.length - 1, i)); render(); };
+  if (routeIdx[rk] == null) { const i = sts.findIndex(st => doneOf(st) < st.tasks.length); routeIdx[rk] = i < 0 ? 0 : i; }
+  const cur = Math.max(0, Math.min(sts.length - 1, routeIdx[rk]));
+  const go = (i) => { routeIdx[rk] = Math.max(0, Math.min(sts.length - 1, i)); render(); };
   const line = el("div", "route-line");
   sts.forEach((st, i) => {
     const d = doneOf(st), all = st.tasks.length, fin = all > 0 && d === all;
