@@ -125,3 +125,10 @@ a.navi{display:block;color:inherit;text-decoration:none}
 .tag.who { color: #fff; }
 .route-nav { justify-content: space-between; margin-top: 12px; }
 .route-nav .btn { min-width: 120px; min-height: 44px; }
+
+/* Модули-цели */
+.goal-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 200px), 1fr)); gap: 8px; margin: 6px 0 10px; }
+.goal-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); cursor: pointer; font: inherit; color: inherit; }
+.goal-tile .gi { font-size: 1.6em; line-height: 1.1; }
+.goal-tile.add { border-style: dashed; opacity: .8; }
+.goal-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
