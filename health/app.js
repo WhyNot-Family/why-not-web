@@ -10,6 +10,15 @@ const FILE = C.healthFile, FAMILY = "Why Not — семья", CACHE = "whynot.he
 const LS = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
              set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* приватный режим */ } } };
 const nowIso = () => new Date().toISOString();
+/** «Удалено · Отменить»: подсказка внизу на 6 секунд, «Отменить» возвращает удалённое. */
+let undoT = 0;
+function undoToast(msg, fn) {
+  let t = document.getElementById("undo");
+  if (!t) { t = document.createElement("div"); t.id = "undo"; t.className = "undo-bar"; document.body.append(t); }
+  t.innerHTML = ""; const sp = document.createElement("span"); sp.textContent = msg; const b = document.createElement("button"); b.className = "btn"; b.textContent = "Отменить";
+  b.onclick = () => { t.hidden = true; fn(); }; t.append(sp, b); t.hidden = false; b.focus();
+  clearTimeout(undoT); undoT = setTimeout(() => { t.hidden = true; }, 6000);
+}
 const pad = (n) => String(n).padStart(2, "0");
 const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const today = () => iso(new Date());
@@ -256,6 +265,15 @@ window.__whynotMerge = (txt) => { // приложение: скачанный ф
   if (changed && !player) setTimeout(() => route(true), 0);
   return JSON.stringify(merged);
 };
+/** Приложение: системное «Назад». На главной «Кто занимается?» — выход в Why Not, иначе — на шаг назад по разделу. */
+window.__whynotBack = () => {
+  if (player) { player.stop(); player = null; }
+  const h = location.hash.replace(/^#/, "");
+  if (!h) { try { NATIVE.close(); } catch (e) { /* нет */ } return "close"; }
+  const parts = h.split("/"); // p/<id>/<раздел>/<…> → на уровень выше; p/<id> → главная
+  go(parts[0] === "p" && parts.length > 2 ? parts.slice(0, parts.length - 1).join("/") : "");
+  return "up";
+};
 window.__whynotSynced = (err) => setSync(err ? "warn" : "ok", err || "сохранено в Google Drive");
 async function doSync() {
   if (NATIVE) { setSync("busy", "сохраняю…"); try { NATIVE.sync(); } catch (e) { setSync("warn", "сохранено на телефоне"); } return; }
@@ -433,7 +451,7 @@ function editView(pid) {
         `<button class="chip ${k === kind ? "on" : ""}" data-kind="${k}">${KIND_ICON[k]} ${l}</button>`).join("")}</div></div>
       <p class="muted small" id="kh"></p>
       <div class="row"><button class="btn primary" id="sv">Сохранить</button>
-      ${people().length ? `<button class="btn" onclick="history.back()">Отмена</button>` : ""}
+      ${people().length ? `<button class="btn" onclick="history.back()">Отменить</button>` : ""}
       ${p ? `<button class="btn danger" id="del">Удалить профиль</button>` : ""}</div>
     </div>`;
   const hint = () => { document.getElementById("kh").textContent = { man: "Программы: похудение, пресс, дома, гантели, руки, осанка.", woman: "Программы: стройность, ягодицы и ноги, бережный кор, дома, гантели, осанка.", kid: "Игровые программы для детей 4–7 лет: зверобика, зарядка, равновесие. Без счёта и веса." }[kind]; };
@@ -452,6 +470,7 @@ function editView(pid) {
   if (p) document.getElementById("del").onclick = () => {
     if (!confirm(`Удалить профиль «${p.name}» со всеми отметками?`)) return;
     change((d) => { d.people[pid].deleted = true; touchP(d.people[pid]); }, false); go("");
+    undoToast(`Профиль «${p.name}» удалён`, () => change((d) => { d.people[pid].deleted = false; touchP(d.people[pid]); }));
   };
   if (!people().length) {
     const done = document.createElement("p"); done.className = "muted small"; done.textContent = "Потом можно добавить ещё людей с главной.";
@@ -910,22 +929,31 @@ function pillCalendar(p) {
     const d = iso(new Date(b.getFullYear(), b.getMonth(), i)), ds = dosesOn(p, d), tk = takenOn(p, d), n = ds.filter((x) => tk.has(x.key)).length;
     let mark = "";
     if (ds.length && d <= t) { if (n === ds.length) { mark = "✓"; full++; } else if (d < t) { mark = n ? "◐" : "✗"; miss++; } else if (n) mark = "◐"; }
-    cells += `<div class="day ${d === t ? "today" : ""} ${mark === "✓" ? "pok" : mark === "✗" ? "pmiss" : ""}" title="${ruDate(d)}${ds.length ? ` · ${n} из ${ds.length}` : ""}"><span>${i}</span><span class="dots">${mark}</span></div>`;
+    const cls = `day ${d === t ? "today" : ""} ${mark === "✓" ? "pok" : mark === "✗" ? "pmiss" : ""} ${d === pillDay ? "sel" : ""}`, tip = `${ruDate(d)}${ds.length ? ` · ${n} из ${ds.length}` : ""}`;
+    // прошедший или сегодняшний день с приёмами — можно открыть и отметить «Выпил»; будущие — нельзя
+    cells += ds.length && d <= t ? `<button class="${cls}" data-k="pd-${d}" title="${tip}" onclick="pillPick('${p.id}','${d}')"><span>${i}</span><span class="dots">${mark}</span></button>`
+      : `<div class="${cls}" title="${tip}"><span>${i}</span><span class="dots">${mark}</span></div>`;
   }
   return `<div class="cal"><div class="cal-head"><button class="btn" id="plp" onclick="pillMove('${p.id || ""}',-1)" aria-label="Прошлый месяц">‹</button>
     <b>${b.toLocaleDateString("ru-RU", { month: "long", year: "numeric" })}</b>
     <button class="btn" id="pln" onclick="pillMove('${p.id || ""}',1)" aria-label="Следующий месяц" ${pillShift >= 0 ? "disabled" : ""}>›</button></div>
     <div class="cal-grid">${cells}</div><div class="legend">✓ всё выпито · ◐ не всё · ✗ пропуск · полных дней: ${full}, с пропусками: ${miss}</div></div>`;
 }
+/** Выбранный в календаре день (null — сегодня): его приёмы можно отметить задним числом. */
+let pillDay = null;
+window.pillPick = (pid, d) => { pillDay = d === today() ? null : d; pillsView(pid); document.querySelector(pillDay ? '[data-k="pday"]' : "[data-first]")?.focus(); window.scrollTo({ top: 0, behavior: "smooth" }); };
 function pillsView(pid, edit) {
-  const p = Object.assign({ id: pid }, P(pid)), t = today(), ds = dosesOn(p, t), tk = takenOn(p, t);
+  const p = Object.assign({ id: pid }, P(pid)), t = today();
+  if (pillDay && pillDay > t) pillDay = null;
+  const day = pillDay || t, ds = dosesOn(p, day), tk = takenOn(p, day);
   if (edit) return pillEdit(pid, edit);
   $view.innerHTML = `
     <div class="hero"><h1>💊 Таблетки · ${esc(p.name)}</h1><button class="btn" onclick="go('p/${pid}')">← Назад</button></div>
-    <h2>Сегодня</h2>
+    <h2>${day === t ? "Сегодня" : `${ruDate(day)} <button class="chip" data-k="pday" onclick="pillPick('${pid}','${t}')">← к сегодня</button>`}</h2>
+    ${day !== t ? '<p class="muted small">Отметка задним числом: если забыл нажать «Выпил» в тот день.</p>' : ""}
     ${ds.length ? `<div class="doses">${ds.map((x, i) => `<div class="dose ${tk.has(x.key) ? "on" : ""}"><b>${x.t}</b><span>${esc(x.pill.name)}${x.pill.note ? `<small class="muted"> · ${esc(x.pill.note)}</small>` : ""}</span>
-      <button class="btn ${tk.has(x.key) ? "" : "primary"}" ${i === 0 ? "data-first" : ""} data-k="d-${x.key}" onclick="pillTake('${pid}','${t}','${x.key}',${!tk.has(x.key)})">${tk.has(x.key) ? "✓ Выпил — отменить" : "Выпил"}</button></div>`).join("")}</div>`
-      : '<p class="muted">На сегодня ничего не назначено.</p>'}
+      <button class="btn ${tk.has(x.key) ? "" : "primary"}" ${i === 0 ? "data-first" : ""} data-k="d-${x.key}" onclick="pillTake('${pid}','${day}','${x.key}',${!tk.has(x.key)})">${tk.has(x.key) ? "✓ Выпил — отменить" : "Выпил"}</button></div>`).join("")}</div>`
+      : `<p class="muted">${day === t ? "На сегодня" : "На этот день"} ничего не назначено.</p>`}
     <h2>Мои таблетки</h2>
     <div class="cards">${livePills(p).map((x) => `<button class="card" onclick="go('p/${pid}/pills/${x.id}')"><b>${esc(x.name)}</b><span class="muted">${(x.times || []).join(", ")}</span>
       <span class="meta">${x.from || x.to ? `${x.from ? "с " + ruDate(x.from) : ""} ${x.to ? "по " + ruDate(x.to) : ""}` : "постоянно"}</span></button>`).join("")}
@@ -946,7 +974,7 @@ function pillEdit(pid, id) {
       <div class="field"><label for="pf">С какого дня</label><input id="pf" type="date" value="${x.from || ""}"></div>
       <div class="field"><label for="pto">По какой день (пусто — постоянно)</label><input id="pto" type="date" value="${x.to || ""}"></div>
       <div class="field"><label for="pno">Заметка (например, «после еды»)</label><input id="pno" maxlength="80" value="${esc(x.note || "")}"></div>
-      <div class="row"><button class="btn primary" id="psv">Сохранить</button>${id !== "new" ? '<button class="btn danger" id="pdel">Удалить</button>' : ""}</div>
+      <div class="row"><button class="btn primary" id="psv">Сохранить</button><button class="btn" onclick="history.back()">Отменить</button>${id !== "new" ? '<button class="btn danger" id="pdel">Удалить</button>' : ""}</div>
     </div>`;
   const drawT = () => { document.getElementById("ptimes").innerHTML = times.sort().map((t, i) => `<button class="chip on" onclick="this.dispatchEvent(new CustomEvent('rm',{bubbles:true,detail:${i}}))">${t} ✕</button>`).join("") || '<span class="muted small">Добавь хотя бы одно время</span>'; };
   document.getElementById("ptimes").addEventListener("rm", (e) => { times.splice(e.detail, 1); drawT(); });
@@ -960,6 +988,7 @@ function pillEdit(pid, id) {
       y.updatedAt = nowIso(); touchP(pp); }, false);
     pillNative(pid);
     go(`p/${pid}/pills`);
+    if (del) undoToast(`«${x.name}» удалена`, () => { change((d) => { const y = (d.people[pid].pills || []).find((z) => z.id === x.id); if (y) { y.deleted = false; y.updatedAt = nowIso(); touchP(d.people[pid]); } }); pillNative(pid); });
   };
   document.getElementById("psv").onclick = () => save(false);
   if (id !== "new") document.getElementById("pdel").onclick = () => { if (confirm(`Удалить «${x.name}»? Отметки останутся.`)) save(true); };
@@ -1020,6 +1049,7 @@ function weightView(pid) {
 window.delW = (pid, d) => {
   if (!confirm(`Удалить запись ${ruDate(d)}?`)) return;
   change((dd) => { const w = (dd.people[pid].weights || []).find((x) => x.d === d); if (w) { w.deleted = true; w.at = nowIso(); } });
+  undoToast(`Запись ${ruDate(d)} удалена`, () => change((dd) => { const w = (dd.people[pid].weights || []).find((x) => x.d === d); if (w) { w.deleted = false; w.at = nowIso(); } }));
 };
 function chart(ws, goal) {
   if (ws.length < 2) return '<p class="muted small">График появится после двух записей.</p>';
@@ -1041,8 +1071,9 @@ function chart(ws, goal) {
 }
 
 /* ================= старт ================= */
-if (NATIVE) { // в приложении: своя кнопка «назад», вход Google — в настройках приложения
-  const home = document.querySelector(".home-link"); if (home) home.onclick = (e) => { e.preventDefault(); try { NATIVE.close(); } catch (x) { /* нет */ } };
+if (NATIVE) { // в приложении: кнопка «← Why Not» всегда видна и ведёт на главный экран приложения; вход Google — в настройках приложения
+  document.body.classList.add("native");
+  const home = document.querySelector(".home-link"); if (home) { home.textContent = "← Why Not"; home.onclick = (e) => { e.preventDefault(); try { NATIVE.close(); } catch (x) { /* нет */ } }; }
 } else initAuth();
 pillFromNative();
 pillPids().forEach((pp) => pillNative(pp)); // обновить расписание напоминаний по свежим данным

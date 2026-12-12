@@ -261,3 +261,13 @@ input, select { background: var(--card2); border: 2px solid var(--line); border-
 .dose.on b { color: var(--accent); }
 .day.pok { background: #24433a; }
 .day.pmiss .dots { color: #f08a7c; }
+
+/* Таблетки: выбранный день; приложение: «← Why Not» видна всегда */
+.cal-grid button.day { font: inherit; color: inherit; }
+.day.sel { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(63, 191, 143, .35); }
+body.native .top-right .home-link { display: inline-flex !important; font-weight: 700; }
+
+/* «Удалено · Отменить» */
+.undo-bar { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 1em; background: var(--fg); color: var(--bg); border-radius: 14px; padding: .5em .6em .5em 1em; box-shadow: 0 6px 24px rgba(0,0,0,.35); max-width: calc(100vw - 32px); }
+.undo-bar[hidden] { display: none; }
+.undo-bar .btn { background: var(--accent); color: var(--accent-ink); }

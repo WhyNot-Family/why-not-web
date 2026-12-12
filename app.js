@@ -18,6 +18,12 @@ const SECTIONS = ["Дом", "Транспорт", "Сим-карты и конт
 const COLL = { tasks: ["tasks", "notes", "sections"], family: ["tasks", "notes", "sections"], payments: ["contracts", "payments", "readings"], cards: ["cards"], mycards: ["cards"] };
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+/** «Удалено · Отменить»: подсказка на 6 секунд, «Отменить» возвращает удалённое. */
+let undoT; function undoToast(m, fn) {
+  const t = $("toast"); t.replaceChildren(el("span", null, m + " · "));
+  const b = el("button", "undo", "Отменить"); b.onclick = () => { t.hidden = true; fn(); }; t.append(b);
+  t.hidden = false; clearTimeout(toastT); clearTimeout(undoT); undoT = setTimeout(() => t.hidden = true, 6000);
+}
 let toastT; function toast(m) { const t = $("toast"); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2400); }
 
 /* ---------------- auth ---------------- */
@@ -298,7 +304,7 @@ function newGoal() {
     const scope = el("select"); [["tasks", "Личный — видишь только ты"], ["family", "Общий — видим оба"]].forEach(([k, l]) => { const o = el("option", null, l); o.value = k; scope.append(o); });
     const first = el("input"); first.type = "text"; first.value = "Начало";
     body.append(field("Название цели", title), field("Значок", icon), field("Чей", scope), field("Первая станция", first));
-    const act = el("div", "actions"); const cancel = el("button", "btn", "Отмена"); cancel.onclick = close;
+    const act = el("div", "actions"); const cancel = el("button", "btn", "Отменить"); cancel.onclick = close;
     const ok = el("button", "btn primary", "Создать");
     ok.onclick = () => { if (!title.value.trim() || !first.value.trim()) return title.focus(); close();
       const mod = "m" + Date.now().toString(36), file = scope.value;
@@ -484,9 +490,10 @@ function editTask(t) {
     body.append(el("div", "muted small", "Шаги"), sl, addRow);
     const act = el("div", "actions");
     if (t) { const del = el("button", "btn danger", "Удалить"); let armed = false;
-      del.onclick = () => { if (!armed) { armed = true; del.textContent = "Точно удалить?"; return; } close(); mutate(tm, d => { const x = d.tasks.find(y => y.id === t.id); x.deleted = true; touch(x); }); };
+      del.onclick = () => { if (!armed) { armed = true; del.textContent = "Точно удалить?"; return; } close(); const mod = tm; mutate(mod, d => { const x = d.tasks.find(y => y.id === t.id); x.deleted = true; touch(x); })
+        .then(() => undoToast("Задача удалена", () => mutate(mod, d => { const x = d.tasks.find(y => y.id === t.id); if (x) { x.deleted = false; touch(x); } }))); };
       act.append(del); }
-    const cancel = el("button", "btn", "Отмена"); cancel.onclick = close;
+    const cancel = el("button", "btn", "Отменить"); cancel.onclick = close;
     const save = el("button", "btn primary", t ? "Сохранить" : "Добавить");
     save.onclick = () => {
       const v = text.value.trim(); if (!v) { text.focus(); return; }
@@ -572,7 +579,7 @@ function renderNotes(out) {
   fab("✎ Изменить", () => dialog((body, close) => {
     body.append(el("h3", null, n.title));
     const ta = el("textarea"); ta.value = n.md || ""; body.append(ta);
-    const act = el("div", "actions"); const c = el("button", "btn", "Отмена"); c.onclick = close;
+    const act = el("div", "actions"); const c = el("button", "btn", "Отменить"); c.onclick = close;
     const sv = el("button", "btn primary", "Сохранить"); sv.onclick = () => { close(); mutate(tm, d => { const x = d.notes.find(y => y.id === n.id); x.md = ta.value; touch(x); }); };
     act.append(c, sv); body.append(act);
   }));
@@ -678,7 +685,8 @@ function renderPayments(out) {
     w.append(el("strong", null, "Похоже на двойные записи (" + dups.length + ")"));
     dups.forEach(p => {
       const r = el("div", "row"); r.append(el("div", "grow", ((byId0[p.contractId] || {}).name || "?") + " · " + fmt(p.date) + " · " + eur(p.amount)));
-      const b = el("button", "btn", "Убрать лишнюю"); b.onclick = () => mutate("payments", dd => { const q = dd.payments.find(y => y.id === p.id); q.deleted = true; touch(q); });
+      const b = el("button", "btn", "Убрать лишнюю"); b.onclick = () => mutate("payments", dd => { const q = dd.payments.find(y => y.id === p.id); q.deleted = true; touch(q); })
+        .then(() => undoToast("Запись убрана", () => mutate("payments", dd => { const q = dd.payments.find(y => y.id === p.id); if (q) { q.deleted = false; touch(q); } })));
       r.append(b); w.append(r);
     });
     out.append(w);
@@ -800,7 +808,7 @@ function quickAdd(c) {
     const pn = el("input"); pn.type = "text"; pn.placeholder = "Пометка (необязательно)";
     const warn = el("div", "small amt missing"); warn.hidden = true;
     body.append(field("Дата списания", date), field("Сумма, €", pa), field("Пометка", pn), warn);
-    const act = el("div", "actions"); const cn = el("button", "btn", "Отмена"); cn.onclick = close;
+    const act = el("div", "actions"); const cn = el("button", "btn", "Отменить"); cn.onclick = close;
     const more = el("button", "btn", "Сохранить и ещё"); const sv = el("button", "btn primary", "Сохранить");
     let confirmDup = false;
     const save = async (again) => {
@@ -840,12 +848,13 @@ function editContract(c0) {
       field("День списания", day), field("Номер договора / клиента", acc), field("Заметки", notes));
     const act = el("div", "actions");
     if (!isNew) { const del = el("button", "btn danger", "Удалить"); let armed = false;
-      del.onclick = () => { if (!armed) { armed = true; del.textContent = "Точно удалить?"; return; } close(); mutate("payments", dd => { const x = dd.contracts.find(y => y.id === c.id); x.deleted = true; touch(x); }); };
+      del.onclick = () => { if (!armed) { armed = true; del.textContent = "Точно удалить?"; return; } close(); mutate("payments", dd => { const x = dd.contracts.find(y => y.id === c.id); x.deleted = true; touch(x); })
+        .then(() => undoToast("Договор удалён", () => mutate("payments", dd => { const x = dd.contracts.find(y => y.id === c.id); if (x) { x.deleted = false; touch(x); } }))); };
       act.append(del);
       const cp = el("button", "btn", "Копия"); cp.title = "Новая запись с теми же данными (например, второй кредит)";
       cp.onclick = () => { close(); editContract(Object.assign({}, c, { id: "c" + Date.now().toString(36), account: "", copyOf: true })); };
       act.append(cp); }
-    const cn = el("button", "btn", "Отмена"); cn.onclick = close;
+    const cn = el("button", "btn", "Отменить"); cn.onclick = close;
     const sv = el("button", "btn primary", "Сохранить");
     sv.onclick = () => {
       if (!name.value.trim()) { name.focus(); return; }
@@ -875,7 +884,8 @@ function editContract(c0) {
             const r = el("div", "row"); const g = el("div", "grow"); g.append(el("div", null, p.date.split("-").reverse().join(".")));
             if (p.note) g.append(el("div", "muted small", p.note));
             const x = el("button", "iconbtn", "×"); x.title = "Удалить запись";
-            x.onclick = async () => { await mutate("payments", dd => { const q = dd.payments.find(y => y.id === p.id); q.deleted = true; touch(q); }); draw(); };
+            x.onclick = async () => { await mutate("payments", dd => { const q = dd.payments.find(y => y.id === p.id); q.deleted = true; touch(q); }); draw();
+              undoToast("Запись удалена", async () => { await mutate("payments", dd => { const q = dd.payments.find(y => y.id === p.id); if (q) { q.deleted = false; touch(q); } }); draw(); }); };
             r.append(g, el("span", "amt", eur(p.amount)), x); list.append(r);
           });
         });
