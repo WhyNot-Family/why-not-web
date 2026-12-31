@@ -4,7 +4,8 @@
  * (Oma, Opa, Apa, Ata — кто что подарил, задаётся в «Für Eltern»). В конце все вместе находят летающего динозавра на новогодней ёлке.
  *
  * Имя ребёнка, портреты семьи и ход игры — только в localStorage этого устройства, в коде их нет.
- * Портреты загружаются из файла «Familie laden» (JSON: { art: "schatzsuche-familie", name, von, bilder }).
+ * Портреты открываются кодом: familie.json зашифрован (PBKDF2 + AES-GCM), кода в репозитории нет и быть не должно.
+ * Код вводится в «Für Eltern» или приходит в ссылке после «#f=» (эта часть адреса на сервер не уходит).
  * Голоса — готовые файлы audio/*.mp3 (синтез речи Supertonic 3), интернет-сервисы не нужны.
  * Музыка — audio/musik.mp3: «O Tannenbaum» и «Jingle Bells» (общественное достояние), своя запись.
  */
@@ -139,6 +140,22 @@
     app.append(btn("Weiter", "main", () => go(step + 1)));
   }
 
+  // портреты семьи: расшифровать кодом и сохранить на этом устройстве; возвращает текст ошибки или ""
+  async function unlock(code) {
+    code = String(code).replace(/\D/g, ""); if (!code) return "Bitte den Code eingeben.";
+    let p; try { p = await (await fetch("familie.json?v=1")).json(); } catch { return "Keine Verbindung. Bitte nochmal versuchen."; }
+    if (!window.crypto || !crypto.subtle) return "Dieser Browser kann die Bilder nicht öffnen.";
+    try {
+      const b64 = (x) => Uint8Array.from(atob(x), (c) => c.charCodeAt(0));
+      const raw = await crypto.subtle.importKey("raw", new TextEncoder().encode(code), "PBKDF2", false, ["deriveKey"]);
+      const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(p.salt), iterations: p.it, hash: "SHA-256" }, raw, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+      const d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(p.iv) }, key, b64(p.data))));
+      const b = {}; ["Kind", ...GIVERS].forEach((k) => { const v = d.bilder[k]; if (typeof v === "string" && v.startsWith("data:image/")) b[k] = v; });
+      set("bilder", b); if (!name() && d.name) set("name", String(d.name).slice(0, 20));
+      return GIVERS.some(bild) ? "" : "Der Browser speichert nichts (privates Fenster?).";
+    } catch { return "Der Code stimmt nicht."; }
+  }
+
   function parents() {
     stop(); app.className = "app"; app.replaceChildren();
     const top = el("div", "top"), back = el("button", "round", "‹"); back.type = "button"; back.setAttribute("aria-label", "Zurück"); back.onclick = render; top.append(back); app.append(top);
@@ -154,22 +171,20 @@
       s.onchange = () => { const v = get("von", {}); v[k + 1] = s.value; set("von", v); }; l2.append(s); w.append(l2);
     });
     app.append(w);
-    const fc = el("div", "card small"); fc.append(el("div", "who", "Familienbilder"), el("p", "", "Die Datei mit den gezeichneten Bildern bleibt nur auf diesem Gerät und wird nicht hochgeladen."));
-    const fi = el("input"); fi.type = "file"; fi.setAttribute("aria-label", "Familiendatei laden");
+    const fc = el("form", "card small"); fc.append(el("div", "who", "Familienbilder"), el("p", "", "Code eingeben, dann erscheinen die gezeichneten Bilder. Sie bleiben auf diesem Gerät gespeichert."));
+    const ci = el("input"); ci.type = "tel"; ci.autocomplete = "off"; ci.setAttribute("aria-label", "Familiencode"); ci.placeholder = "Code";
+    const ok = el("button", "btn main", "Bilder zeigen"); ok.type = "submit";
     const msg = el("p", "who", GIVERS.some(bild) ? "Bilder sind geladen." : ""); msg.setAttribute("role", "status");
-    fi.onchange = async () => {
-      try {
-        const d = JSON.parse(await fi.files[0].text()); if (d.art !== "schatzsuche-familie") throw 0;
-        const b = {}; ["Kind", ...GIVERS].forEach((k) => { const v = d.bilder && d.bilder[k]; if (typeof v === "string" && v.startsWith("data:image/")) b[k] = v; });
-        set("bilder", b); if (typeof d.name === "string" && d.name) set("name", d.name.slice(0, 20));
-        if (d.von) { const v = {}; [1, 2, 3, 4].forEach((k) => { if (GIVERS.includes(d.von[k])) v[k] = d.von[k]; }); set("von", v); }
-        parents(); if (!GIVERS.some(bild)) throw 0;
-      } catch { msg.textContent = "Das ist nicht die richtige Datei."; }
+    fc.onsubmit = async (e) => {
+      e.preventDefault(); msg.textContent = "Einen Moment …"; ok.disabled = true;
+      const err = await unlock(ci.value); if (err) { msg.textContent = err; ok.disabled = false; } else go(0, true);
     };
-    fc.append(fi, msg); app.append(fc);
+    fc.append(ci, ok, msg); app.append(fc);
     app.append(btn("Fertig", "main", render));
   }
   render();
+  const m = /[#&]f=(\d+)/.exec(location.hash);
+  if (m) { history.replaceState(null, "", location.pathname + location.search); unlock(m[1]).then((e) => { if (!e) go(0, true); }); }
 
   // ---------- снег на фоне (не идёт, если в системе включено «меньше движения») ----------
   const cv = document.getElementById("snow"), cx = cv.getContext("2d"), calm = matchMedia("(prefers-reduced-motion: reduce)");
