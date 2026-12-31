@@ -17,9 +17,9 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:4px solid #FFE0
 .garland{margin:-6px 0 -8px}.garland svg{width:100%;height:auto}
 .app{position:relative;max-width:680px;margin:0 auto;padding:12px 16px 32px;min-height:100vh;display:flex;flex-direction:column;gap:16px}
 .top{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.round{width:52px;height:52px;border-radius:50%;background:var(--card);font-size:24px;display:grid;place-items:center}
-.eggs{display:flex;gap:6px}
-.eggs svg{width:34px;height:43px}
+.round{flex:none;width:52px;height:52px;border-radius:50%;background:var(--card);font-size:24px;display:grid;place-items:center}
+.eggs{display:flex;gap:4px}
+.eggs svg{width:28px;height:36px}
 h1{margin:0;font-size:clamp(32px,9vw,48px);line-height:1.05;font-weight:900;color:#FFE08A;text-wrap:balance}
 .pic{display:grid;place-items:center}.pic svg{width:min(52vw,210px);height:auto}
 .card{background:var(--card);border-radius:28px;padding:20px 22px;display:grid;gap:8px;font-size:20px;line-height:1.35;font-weight:700}
@@ -27,16 +27,42 @@ h1{margin:0;font-size:clamp(32px,9vw,48px);line-height:1.05;font-weight:900;colo
 .who{font-size:18px;font-weight:900;color:#4A5196}
 .btn{display:block;width:100%;text-align:center;border-radius:24px;padding:18px;font-size:23px;font-weight:900;background:var(--card);min-height:64px}
 .btn.main{background:var(--g);color:#fff}
-.four{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
-.four .btn[aria-pressed=true]{background:#F6C945}
 .small{font-size:16px;font-weight:600;line-height:1.45}
 .small li{margin:6px 0}
 label{color:#fff;display:grid;gap:6px;font-size:17px;font-weight:800}
 input{font:inherit;font-size:20px;padding:12px 14px;border-radius:14px;border:2px solid #7C9A83;width:100%;background:#fff;color:var(--ink)}
 .pic svg[viewBox="0 0 480 360"]{width:min(92vw,420px)}
-.end{margin-top:auto}
+figure{margin:0;text-align:center;font-weight:800}figure img{display:block;width:100%;aspect-ratio:1}
+.kid figure{width:min(52vw,210px)}
+.family{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;color:#fff;font-size:17px}
+.gift{grid-template-columns:130px 1fr;align-items:center;gap:16px}
+.pick{color:var(--ink);grid-template-columns:90px 1fr;align-items:center}
+select{font:inherit;font-size:19px;padding:10px 12px;border-radius:14px;border:2px solid #7C9A83;background:#fff;color:var(--ink);min-height:48px}
 .pop{animation:pop .5s}
 @keyframes pop{from{transform:scale(.8)}60%{transform:scale(1.06)}}
+.tools{display:flex;gap:8px}.off{opacity:.45}.fs{display:none}
+.left,.right{display:contents}
+h1{order:1}.pic{order:2}.card{order:3}.family{order:4}.acts{order:5;margin-top:auto;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.acts .btn{grid-column:1/-1}.acts .half{grid-column:auto}
+.app:not(.play)>*{order:0}
+/* телевизор и другие широкие экраны: всё видно сразу, без прокрутки; размеры — от высоты экрана */
+@media (min-width:800px) and (min-aspect-ratio:5/4){
+.play{max-width:none;height:100vh;min-height:0;padding:2.5vh 4vw 3.5vh;display:grid;grid-template:auto minmax(0,1fr)/40% minmax(0,1fr);gap:2vh 4vw;overflow:hidden}
+.play .top{grid-column:1/-1}.play .garland{display:none}
+.play .round{width:9vh;height:9vh;font-size:4.4vh}.play .fs{display:grid}
+.play .eggs{gap:1.4vw}.play .eggs svg{width:7.6vh;height:9.6vh}
+.play .left,.play .right{display:flex;flex-direction:column;justify-content:center;min-height:0;gap:2.6vh}
+.play .pic svg{width:auto;height:58vh;max-width:100%}.play .pic svg[viewBox="0 0 480 360"]{width:100%;height:auto;max-height:50vh}
+.play .kid figure{width:min(44vh,100%)}
+.play h1{font-size:min(9vh,5.4vw)}
+.play .card{font-size:min(4.5vh,2.7vw);line-height:1.3;padding:3vh 2.4vw;gap:.8vh;border-radius:4vh}
+.play .who{font-size:min(3.6vh,2.2vw)}
+.play .gift{grid-template-columns:32vh 1fr;gap:2.4vw;font-size:min(5.6vh,3.2vw)}
+.play .family{font-size:3vh;gap:1.4vw}.play .family figure{max-width:18vh;margin:0 auto}
+.play .acts{margin-top:0;gap:1.6vh}
+.play .btn{font-size:min(4.8vh,2.8vw);padding:2vh;min-height:0;border-radius:3.4vh}
+.play .btn:focus,.play .round:focus{outline:.8vh solid #FFE08A;outline-offset:.5vh}
+}
 @media (prefers-reduced-motion:reduce){.pop{animation:none}}
 </style>
 </head>
@@ -44,6 +70,6 @@ input{font:inherit;font-size:20px;padding:12px 14px;border-radius:14px;border:2p
 <canvas id="snow" aria-hidden="true"></canvas>
 <div class="app" id="app"></div>
 <script src="deko.js?v=1"></script>
-<script src="schatz.js?v=2"></script>
+<script src="schatz.js?v=4"></script>
 </body>
 </html>

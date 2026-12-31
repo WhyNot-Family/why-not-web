@@ -1,10 +1,12 @@
 /* «Dino-Schatzsuche» — поиск подарков по квартире (немецкий). Модуль «Лео учит», только на сайте.
  *
- * Marshall и Skye ищут друзей по очереди; найденный друг говорит своим голосом, от кого он подарок
- * (Oma, Opa, Apa, Ata). В конце все вместе находят летающего динозавра на новогодней ёлке.
+ * Marshall и Skye ищут друзей по очереди; найденный друг сам говорит, от кого он подарок
+ * (Oma, Opa, Apa, Ata — кто что подарил, задаётся в «Für Eltern»). В конце все вместе находят летающего динозавра на новогодней ёлке.
  *
- * Имя ребёнка и ход игры — только в localStorage этого устройства, в коде имени нет.
+ * Имя ребёнка, портреты семьи и ход игры — только в localStorage этого устройства, в коде их нет.
+ * Портреты загружаются из файла «Familie laden» (JSON: { art: "schatzsuche-familie", name, von, bilder }).
  * Голоса — готовые файлы audio/*.mp3 (синтез речи Supertonic 3), интернет-сервисы не нужны.
+ * Музыка — audio/musik.mp3: «O Tannenbaum» и «Jingle Bells» (общественное достояние), своя запись.
  */
 (function () {
   const get = (k, d) => { try { const v = localStorage.getItem("schatz." + k); return v == null ? d : JSON.parse(v); } catch { return d; } };
@@ -25,13 +27,42 @@
 
   // step: 0 — начало; 1,3,5,7 — ищем друга; 2,4,6,8 — друг найден; 9 — ищем динозавра; 10 — конец
   let step = Math.min(10, Math.max(0, get("step", 0) | 0));
-  let von = get("von", {});
+  const giver = (i) => { const g = get("von", {})[i]; return GIVERS.includes(g) ? g : GIVERS[i - 1]; };
+  const bild = (who) => { const s = get("bilder", {})[who]; return typeof s === "string" && s.startsWith("data:image/") ? s : ""; };
+  function face(who, cap) {
+    const f = document.createElement("figure"), i = new Image(); i.src = bild(who); i.alt = cap === "" ? name() : who; f.append(i);
+    if (cap) { const c = document.createElement("figcaption"); c.textContent = cap; f.append(c); } return f;
+  }
+  function family() {
+    if (!GIVERS.some(bild)) return;
+    const r = el("div", "family"); GIVERS.forEach((g) => { if (bild(g)) r.append(face(g, g)); }); app.append(r);
+  }
   const name = () => String(get("name", "")).trim();
 
   // ---------- звук ----------
-  const audio = new Audio();
-  function play(id) { audio.src = "audio/" + id + ".mp3?v=2"; audio.play().catch(() => {}); }
-  const stop = () => audio.pause();
+  const audio = new Audio(); let next = "";
+  // тихая музыка: Web Audio, чтобы на телевизоре она не перебивала голос; под голос становится ещё тише
+  let ac = null, gain = null, src = null, buf = null, musicOn = get("music", true);
+  const level = () => { if (gain) gain.gain.setTargetAtTime(audio.paused || audio.ended ? 1 : .3, ac.currentTime, .25); };
+  async function music() {
+    if (!musicOn) { if (src) { src.stop(); src = null; } return; }
+    try {
+      if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); gain = ac.createGain(); gain.connect(ac.destination); }
+      if (ac.state === "suspended") ac.resume();
+      if (!buf) { buf = fetch("audio/musik.mp3?v=1").then((x) => x.arrayBuffer()).then((x) => new Promise((ok, no) => ac.decodeAudioData(x, ok, no))); buf.catch(() => { buf = null; }); }
+      const b = await buf; if (src || !musicOn || document.hidden) return;
+      src = ac.createBufferSource(); src.buffer = b; src.loop = true; src.connect(gain); src.start(); level();
+    } catch {}
+  }
+  ["play", "pause", "ended"].forEach((e) => audio.addEventListener(e, level));
+  document.addEventListener("click", () => music());
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { audio.pause(); if (ac) ac.suspend(); } else if (ac) { ac.resume(); music(); } });
+
+  const start = (id) => { audio.src = "audio/" + id + ".mp3?v=4"; audio.play().catch(() => {}); };
+  audio.onended = () => { const id = next; next = ""; if (id) start(id); };
+  // найденный друг: сначала представляется, потом сразу говорит, от кого он подарок
+  function play(id) { const i = id.startsWith("fund") && id.slice(4); next = i ? `von${i}-${giver(i).toLowerCase()}` : ""; start(id); }
+  const stop = () => { next = ""; audio.pause(); };
   const voiceOf = (s) => s === 0 ? "start" : s === 9 ? "suche5" : s === 10 ? "ende" : (s % 2 ? "suche" : "fund") + Math.ceil(s / 2);
 
   // ---------- разметка ----------
@@ -48,7 +79,10 @@
     back.onclick = () => { if (step) go(step - 1); else location.href = "../index.html"; };
     const eggs = el("div", "eggs"); eggs.innerHTML = FRIENDS.map((f, i) => ball(f.c, step >= 2 * i + 2)).join("") + ball("#7C83CC", step === 10);
     const again = el("button", "round", "🔊"); again.type = "button"; again.setAttribute("aria-label", "Nochmal hören"); again.onclick = () => play(voiceOf(step));
-    top.append(back, eggs, again); app.append(top);
+    const tools = el("div", "tools"), m = el("button", "round" + (musicOn ? "" : " off"), "🎵"); m.type = "button"; m.setAttribute("aria-label", "Musik"); m.setAttribute("aria-pressed", musicOn);
+    m.onclick = () => { musicOn = !musicOn; set("music", musicOn); m.classList.toggle("off", !musicOn); m.setAttribute("aria-pressed", musicOn); };
+    if (document.fullscreenEnabled) { const fs = el("button", "round fs", "⛶"); fs.type = "button"; fs.setAttribute("aria-label", "Ganzer Bildschirm"); fs.onclick = () => { const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); if (p) p.catch(() => {}); }; tools.append(fs); }
+    tools.append(m, again); top.append(back, eggs, tools); app.append(top);
     const g = el("div", "garland"); g.innerHTML = DEKO.branch; app.append(g);
   }
   function pic(svg) { const p = el("div", "pic pop"); p.innerHTML = svg; app.append(p); }
@@ -58,13 +92,28 @@
   }
   function go(s, silent) { stop(); step = s; set("step", s); render(); scrollTo(0, 0); if (!silent) play(voiceOf(s)); }
 
+  // широкий экран (телевизор): слева картинка, справа текст и кнопки; на телефоне — всё в столбик (порядок — в CSS)
   function render() {
+    screen(); app.className = "app play";
+    const l = el("div", "left"), rr = el("div", "right"), acts = el("div", "acts");
+    [...app.children].forEach((e) => { if (e.matches(".btn")) acts.append(e); else if (e.matches(".pic,.family")) l.append(e); else if (!e.matches(".top,.garland")) rr.append(e); });
+    rr.append(acts); app.append(l, rr);
+    const b = acts.querySelector(".main") || acts.firstChild; if (matchMedia("(min-width:800px)").matches && b) b.focus({ preventScroll: true });
+  }
+  // пульт и клавиатура: стрелки ходят по кнопкам
+  addEventListener("keydown", (e) => {
+    if (!app.classList.contains("play")) return;
+    const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return;
+    const bs = [...app.querySelectorAll("button")], i = bs.indexOf(document.activeElement); e.preventDefault(); bs[(i + d + bs.length) % bs.length].focus();
+  });
+  function screen() {
     frame();
     if (step === 0) {
       app.append(el("h1", "", name() ? `Geheimauftrag für ${name()}!` : "Geheimauftrag für dich!"));
-      pic(DEKO.tree);
+      if (bild("Kind")) { const p = el("div", "pic pop kid"); p.append(face("Kind", "")); app.append(p); } else pic(DEKO.tree);
       card("Marshall und Skye", ["Wir feiern Neujahr! Aber unser kleiner Flugsaurier ist verschwunden! Vier Freunde warten in der Wohnung: Geschenke von Oma, Opa, Apa und Ata."]);
-      app.append(btn("Marshall und Skye anhören", "", () => play("start")), btn("Los geht’s!", "main", () => go(1)), btn("Für Eltern", "end", parents));
+      family();
+      app.append(btn("Los geht’s!", "main", () => go(1)), btn("Anhören", "half", () => play("start")), btn("Für Eltern", "half", parents));
       return;
     }
     if (step === 9) {
@@ -75,7 +124,8 @@
     if (step === 10) {
       app.append(el("h1", "", name() ? `Hurra, ${name()}!` : "Hurra, gefunden!")); pic(DEKO.fest);
       card("Das ganze Team", ["Du bist die beste Dino-Retterin der Welt!", "Danke, Oma! Danke, Opa! Danke, Apa! Danke, Ata!", "Frohes neues Jahr!"]);
-      app.append(btn("Nochmal spielen", "", () => { von = {}; set("von", von); go(0, true); })); return;
+      family();
+      app.append(btn("Nochmal spielen", "", () => go(0, true))); return;
     }
     const i = Math.ceil(step / 2), f = FRIENDS[i - 1];
     if (step % 2) {
@@ -83,25 +133,41 @@
       app.append(btn(`${f.n} ist gefunden!`, "main", () => go(step + 1))); return;
     }
     app.append(el("h1", "", `${f.n} ist da!`)); pic(ball(f.c, true));
-    card(f.n, ["Ich bin ein Geschenk. Rate mal: Von wem bin ich?"]);
-    const g = el("div", "four");
-    GIVERS.forEach((x) => {
-      const b = btn(x, "", () => { von[i] = x; set("von", von); play(`von${i}-${x.toLowerCase()}`); g.querySelectorAll("button").forEach((o) => o.setAttribute("aria-pressed", o === b)); });
-      b.setAttribute("aria-pressed", von[i] === x); g.append(b);
-    });
-    app.append(g, btn("Weiter", "main", () => go(step + 1)));
+    const g = giver(i);
+    if (!bild(g)) card(f.n, [`Ich bin ein Geschenk von ${g}! Danke, ${g}!`]);
+    else { const c = el("div", "card gift"); c.append(face(g), el("p", "", `Ich bin ein Geschenk von ${g}! Danke, ${g}!`)); app.append(c); }
+    app.append(btn("Weiter", "main", () => go(step + 1)));
   }
 
   function parents() {
-    stop(); app.replaceChildren();
+    stop(); app.className = "app"; app.replaceChildren();
     const top = el("div", "top"), back = el("button", "round", "‹"); back.type = "button"; back.setAttribute("aria-label", "Zurück"); back.onclick = render; top.append(back); app.append(top);
     app.append(el("h1", "", "Für Eltern"));
     const l = el("label", "", "Name des Kindes (bleibt nur auf diesem Gerät)"), inp = el("input"); inp.value = name(); inp.maxLength = 20; inp.autocomplete = "off"; inp.oninput = () => set("name", inp.value.trim()); l.append(inp); app.append(l);
     const c = el("div", "card small"); c.append(el("div", "who", "Vorher verstecken"));
     const ul = el("ul"); ul.style.margin = 0;
     ["Chase: im Flur bei den Schuhen", "Rocky: in der Küche, unten im Schrank (nichts Heißes oder Scharfes daneben)", "Rubble: im Wohnzimmer unter den Sofakissen", "Zuma: im Schlafzimmer unter der Bettdecke", "Flugsaurier: am Tannenbaum, auf Augenhöhe des Kindes (der Baum muss fest stehen)"].forEach((t) => ul.append(el("li", "", t)));
-    c.append(ul, el("p", "", "Marshall und Skye dürfen mitfahren und suchen abwechselnd. Wenn ein Freund gefunden ist, tippt ihr an, von wem das Geschenk ist.")); app.append(c);
-    const a = el("a", "btn main", "A4-Blätter drucken"); a.href = "druck.html"; app.append(a, btn("Fertig", "", render));
+    c.append(ul, el("p", "", "Marshall und Skye dürfen mitfahren und suchen abwechselnd. Jeder Freund sagt selbst, von wem er ist.")); app.append(c);
+    const w = el("div", "card small"); w.append(el("div", "who", "Wer hat was geschenkt?"));
+    FRIENDS.forEach((f, k) => {
+      const l2 = el("label", "pick", f.n), s = el("select"); GIVERS.forEach((x) => { const o = el("option", "", x); o.selected = giver(k + 1) === x; s.append(o); });
+      s.onchange = () => { const v = get("von", {}); v[k + 1] = s.value; set("von", v); }; l2.append(s); w.append(l2);
+    });
+    app.append(w);
+    const fc = el("div", "card small"); fc.append(el("div", "who", "Familienbilder"), el("p", "", "Die Datei mit den gezeichneten Bildern bleibt nur auf diesem Gerät und wird nicht hochgeladen."));
+    const fi = el("input"); fi.type = "file"; fi.setAttribute("aria-label", "Familiendatei laden");
+    const msg = el("p", "who", GIVERS.some(bild) ? "Bilder sind geladen." : ""); msg.setAttribute("role", "status");
+    fi.onchange = async () => {
+      try {
+        const d = JSON.parse(await fi.files[0].text()); if (d.art !== "schatzsuche-familie") throw 0;
+        const b = {}; ["Kind", ...GIVERS].forEach((k) => { const v = d.bilder && d.bilder[k]; if (typeof v === "string" && v.startsWith("data:image/")) b[k] = v; });
+        set("bilder", b); if (typeof d.name === "string" && d.name) set("name", d.name.slice(0, 20));
+        if (d.von) { const v = {}; [1, 2, 3, 4].forEach((k) => { if (GIVERS.includes(d.von[k])) v[k] = d.von[k]; }); set("von", v); }
+        parents(); if (!GIVERS.some(bild)) throw 0;
+      } catch { msg.textContent = "Das ist nicht die richtige Datei."; }
+    };
+    fc.append(fi, msg); app.append(fc);
+    app.append(btn("Fertig", "main", render));
   }
   render();
 
