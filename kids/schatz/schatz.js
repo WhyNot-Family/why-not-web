@@ -30,7 +30,7 @@
   const ORDER = [-1, 0, .5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
   let step = -1, saved = get("step", -1); if (!ORDER.includes(saved)) saved = -1;
   const giver = (i) => { const g = get("von", {})[i]; return GIVERS.includes(g) ? g : GIVERS[i - 1]; };
-  const bild = (who) => `bilder/${who.toLowerCase()}.webp?v=2`;
+  const bild = (who) => `bilder/${who.toLowerCase()}.webp?v=3`;
   function face(who, cap) {
     const f = document.createElement("figure"), i = new Image(); i.src = bild(who); i.alt = cap === "" ? name() || "Kind" : who; f.append(i);
     if (cap) { const c = document.createElement("figcaption"); c.textContent = cap; f.append(c); } return f;
