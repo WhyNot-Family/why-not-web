@@ -3,9 +3,8 @@
  * Marshall и Skye ищут друзей по очереди; найденный друг сам говорит, от кого он подарок
  * (Oma, Opa, Apa, Ata — кто что подарил, задаётся в «Für Eltern»). В конце все вместе находят летающего динозавра на новогодней ёлке.
  *
- * Имя ребёнка, портреты семьи и ход игры — только в localStorage этого устройства, в коде их нет.
- * Портреты открываются кодом: familie.json зашифрован (PBKDF2 + AES-GCM), кода в репозитории нет и быть не должно.
- * Код вводится в «Für Eltern» или приходит в ссылке после «#f=» (эта часть адреса на сервер не уходит).
+ * Имя ребёнка и ход игры — только в localStorage этого устройства, в коде имени нет.
+ * Портреты — рисунки bilder/*.webp (oma, opa, apa, ata, kind), без имён; настоящих фотографий нет и быть не должно.
  * Голоса — готовые файлы audio/*.mp3 (синтез речи Supertonic 3), интернет-сервисы не нужны.
  * Музыка — audio/musik.mp3: «O Tannenbaum» и «Jingle Bells» (общественное достояние), своя запись.
  */
@@ -26,17 +25,17 @@
   ];
   const LAST = ["Da steht ein Baum im Lichterglanz,", "mit Kugeln und mit Sternenkranz.", "Schau ganz genau, von Ast zu Ast:", "Dort macht der Flieger heute Rast!"];
 
-  // step: 0 — начало; 1,3,5,7 — ищем друга; 2,4,6,8 — друг найден; 9 — ищем динозавра; 10 — конец
-  let step = Math.min(10, Math.max(0, get("step", 0) | 0));
+  // step: -1 — главное меню; 0 — задание; 0.5 — взять Marshall и Skye; 1,3,5,7 — ищем друга; 2,4,6,8 — друг найден; 9 — ищем динозавра; 10 — конец
+  const ORDER = [-1, 0, .5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  let step = -1, saved = get("step", -1); if (!ORDER.includes(saved)) saved = -1;
   const giver = (i) => { const g = get("von", {})[i]; return GIVERS.includes(g) ? g : GIVERS[i - 1]; };
-  const bild = (who) => { const s = get("bilder", {})[who]; return typeof s === "string" && s.startsWith("data:image/") ? s : ""; };
+  const bild = (who) => `bilder/${who.toLowerCase()}.webp?v=1`;
   function face(who, cap) {
-    const f = document.createElement("figure"), i = new Image(); i.src = bild(who); i.alt = cap === "" ? name() : who; f.append(i);
+    const f = document.createElement("figure"), i = new Image(); i.src = bild(who); i.alt = cap === "" ? name() || "Kind" : who; f.append(i);
     if (cap) { const c = document.createElement("figcaption"); c.textContent = cap; f.append(c); } return f;
   }
   function family() {
-    if (!GIVERS.some(bild)) return;
-    const r = el("div", "family"); GIVERS.forEach((g) => { if (bild(g)) r.append(face(g, g)); }); app.append(r);
+    const r = el("div", "family"); GIVERS.forEach((g) => r.append(face(g, g))); app.append(r);
   }
   const name = () => String(get("name", "")).trim();
 
@@ -59,12 +58,12 @@
   document.addEventListener("click", () => music());
   document.addEventListener("visibilitychange", () => { if (document.hidden) { audio.pause(); if (ac) ac.suspend(); } else if (ac) { ac.resume(); music(); } });
 
-  const start = (id) => { audio.src = "audio/" + id + ".mp3?v=4"; audio.play().catch(() => {}); };
+  const start = (id) => { audio.src = "audio/" + id + ".mp3?v=5"; audio.play().catch(() => {}); };
   audio.onended = () => { const id = next; next = ""; if (id) start(id); };
   // найденный друг: сначала представляется, потом сразу говорит, от кого он подарок
   function play(id) { const i = id.startsWith("fund") && id.slice(4); next = i ? `von${i}-${giver(i).toLowerCase()}` : ""; start(id); }
   const stop = () => { next = ""; audio.pause(); };
-  const voiceOf = (s) => s === 0 ? "start" : s === 9 ? "suche5" : s === 10 ? "ende" : (s % 2 ? "suche" : "fund") + Math.ceil(s / 2);
+  const voiceOf = (s) => s === 0 ? "start" : s === .5 ? "nimm" : s === 9 ? "suche5" : s === 10 ? "ende" : (s % 2 ? "suche" : "fund") + Math.ceil(s / 2);
 
   // ---------- разметка ----------
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -77,13 +76,14 @@
     app.replaceChildren();
     const top = el("div", "top");
     const back = el("button", "round", "‹"); back.type = "button"; back.setAttribute("aria-label", "Zurück");
-    back.onclick = () => { if (step) go(step - 1); else location.href = "../index.html"; };
+    back.onclick = () => { if (step > -1) go(ORDER[ORDER.indexOf(step) - 1], step === 0); else location.href = "../index.html"; };
     const eggs = el("div", "eggs"); eggs.innerHTML = FRIENDS.map((f, i) => ball(f.c, step >= 2 * i + 2)).join("") + ball("#7C83CC", step === 10);
     const again = el("button", "round", "🔊"); again.type = "button"; again.setAttribute("aria-label", "Nochmal hören"); again.onclick = () => play(voiceOf(step));
+    const home = el("button", "round", "🏠"); home.type = "button"; home.setAttribute("aria-label", "Hauptmenü"); home.onclick = () => { saved = step; stop(); step = -1; render(); };
     const tools = el("div", "tools"), m = el("button", "round" + (musicOn ? "" : " off"), "🎵"); m.type = "button"; m.setAttribute("aria-label", "Musik"); m.setAttribute("aria-pressed", musicOn);
     m.onclick = () => { musicOn = !musicOn; set("music", musicOn); m.classList.toggle("off", !musicOn); m.setAttribute("aria-pressed", musicOn); };
     if (document.fullscreenEnabled) { const fs = el("button", "round fs", "⛶"); fs.type = "button"; fs.setAttribute("aria-label", "Ganzer Bildschirm"); fs.onclick = () => { const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); if (p) p.catch(() => {}); }; tools.append(fs); }
-    tools.append(m, again); top.append(back, eggs, tools); app.append(top);
+    tools.append(m); const nav = el("div", "tools"); nav.append(back); if (step > -1) { nav.append(home); tools.append(again); } top.append(nav, eggs, tools); app.append(top);
     const g = el("div", "garland"); g.innerHTML = DEKO.branch; app.append(g);
   }
   function pic(svg) { const p = el("div", "pic pop"); p.innerHTML = svg; app.append(p); }
@@ -91,7 +91,7 @@
     const c = el("div", "card"); if (who) c.append(el("div", "who", who));
     lines.forEach((l) => c.append(el("p", "", l))); if (extra) c.append(el("p", "who", extra)); app.append(c);
   }
-  function go(s, silent) { stop(); step = s; set("step", s); render(); scrollTo(0, 0); if (!silent) play(voiceOf(s)); }
+  function go(s, silent) { stop(); step = s; set("step", s === 10 ? -1 : s); if (s === -1) saved = -1; render(); scrollTo(0, 0); if (!silent) play(voiceOf(s)); }
 
   // широкий экран (телевизор): слева картинка, справа текст и кнопки; на телефоне — всё в столбик (порядок — в CSS)
   function render() {
@@ -109,13 +109,26 @@
   });
   function screen() {
     frame();
+    if (step === -1) {
+      app.append(el("h1", "", "Dino-Schatzsuche")); pic(DEKO.dino);
+      card("", [name() ? `Hallo, ${name()}! Der Flugsaurier ist verschwunden. Hilfst du suchen?` : "Der Flugsaurier ist verschwunden. Hilfst du suchen?"]);
+      const cont = saved > 0;
+      app.append(btn("Von vorne starten", cont ? "" : "main", () => go(0)));
+      if (cont) app.append(btn("Weiterspielen", "main", () => go(saved)));
+      app.append(btn("Für Eltern", "", parents));
+      return;
+    }
     if (step === 0) {
       app.append(el("h1", "", name() ? `Geheimauftrag für ${name()}!` : "Geheimauftrag für dich!"));
-      if (bild("Kind")) { const p = el("div", "pic pop kid"); p.append(face("Kind", "")); app.append(p); } else pic(DEKO.tree);
-      card("Marshall und Skye", ["Wir feiern Neujahr! Aber unser kleiner Flugsaurier ist verschwunden! Vier Freunde warten in der Wohnung: Geschenke von Oma, Opa, Apa und Ata."]);
+      const p = el("div", "pic pop kid"); p.append(face("Kind", "")); app.append(p);
+      card("Marshall und Skye", ["Unser kleiner Flugsaurier ist verschwunden! Vier Freunde warten in der Wohnung: Geschenke von Oma, Opa, Apa und Ata."]);
       family();
-      app.append(btn("Los geht’s!", "main", () => go(1)), btn("Anhören", "half", () => play("start")), btn("Für Eltern", "half", parents));
-      return;
+      app.append(btn("Weiter", "main", () => go(.5))); return;
+    }
+    if (step === .5) {
+      app.append(el("h1", "", "Nimm Marshall und Skye!")); pic(DEKO.tv);
+      card("Marshall und Skye", ["Wir stehen unter dem Fernseher auf dem Schränkchen.", "Nimm uns beide in die Hand!"], "Dann ruf ganz laut: Los geht’s!");
+      app.append(btn("Los geht’s!", "main", () => go(1))); return;
     }
     if (step === 9) {
       app.append(el("h1", "", "Alle suchen den Flugsaurier")); pic(DEKO.tree);
@@ -126,34 +139,17 @@
       app.append(el("h1", "", name() ? `Hurra, ${name()}!` : "Hurra, gefunden!")); pic(DEKO.fest);
       card("Das ganze Team", ["Du bist die beste Dino-Retterin der Welt!", "Danke, Oma! Danke, Opa! Danke, Apa! Danke, Ata!", "Frohes neues Jahr!"]);
       family();
-      app.append(btn("Nochmal spielen", "", () => go(0, true))); return;
+      app.append(btn("Von vorne starten", "main", () => go(0)), btn("Hauptmenü", "", () => go(-1, true))); return;
     }
     const i = Math.ceil(step / 2), f = FRIENDS[i - 1];
     if (step % 2) {
-      app.append(el("h1", "", `${f.by} sucht ${f.n}`)); pic(ball(f.c, false)); card(f.by, f.rhyme, f.go);
+      app.append(el("h1", "", `${f.by} sucht ${f.n}`)); pic(ball(f.c, false)); card(f.by, f.rhyme, `${f.go} Bring ${f.n} zum Fernseher!`.trim());
       app.append(btn(`${f.n} ist gefunden!`, "main", () => go(step + 1))); return;
     }
     app.append(el("h1", "", `${f.n} ist da!`)); pic(ball(f.c, true));
     const g = giver(i);
-    if (!bild(g)) card(f.n, [`Ich bin ein Geschenk von ${g}! Danke, ${g}!`]);
-    else { const c = el("div", "card gift"); c.append(face(g), el("p", "", `Ich bin ein Geschenk von ${g}! Danke, ${g}!`)); app.append(c); }
+    { const c = el("div", "card gift"); c.append(face(g), el("p", "", `Ich bin ein Geschenk von ${g}! Danke, ${g}!`)); app.append(c); }
     app.append(btn("Weiter", "main", () => go(step + 1)));
-  }
-
-  // портреты семьи: расшифровать кодом и сохранить на этом устройстве; возвращает текст ошибки или ""
-  async function unlock(code) {
-    code = String(code).replace(/\D/g, ""); if (!code) return "Bitte den Code eingeben.";
-    let p; try { p = await (await fetch("familie.json?v=1")).json(); } catch { return "Keine Verbindung. Bitte nochmal versuchen."; }
-    if (!window.crypto || !crypto.subtle) return "Dieser Browser kann die Bilder nicht öffnen.";
-    try {
-      const b64 = (x) => Uint8Array.from(atob(x), (c) => c.charCodeAt(0));
-      const raw = await crypto.subtle.importKey("raw", new TextEncoder().encode(code), "PBKDF2", false, ["deriveKey"]);
-      const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(p.salt), iterations: p.it, hash: "SHA-256" }, raw, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
-      const d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(p.iv) }, key, b64(p.data))));
-      const b = {}; ["Kind", ...GIVERS].forEach((k) => { const v = d.bilder[k]; if (typeof v === "string" && v.startsWith("data:image/")) b[k] = v; });
-      set("bilder", b); if (!name() && d.name) set("name", String(d.name).slice(0, 20));
-      return GIVERS.some(bild) ? "" : "Der Browser speichert nichts (privates Fenster?).";
-    } catch { return "Der Code stimmt nicht."; }
   }
 
   function parents() {
@@ -163,28 +159,18 @@
     const l = el("label", "", "Name des Kindes (bleibt nur auf diesem Gerät)"), inp = el("input"); inp.value = name(); inp.maxLength = 20; inp.autocomplete = "off"; inp.oninput = () => set("name", inp.value.trim()); l.append(inp); app.append(l);
     const c = el("div", "card small"); c.append(el("div", "who", "Vorher verstecken"));
     const ul = el("ul"); ul.style.margin = 0;
-    ["Chase: im Flur bei den Schuhen", "Rocky: in der Küche, unten im Schrank (nichts Heißes oder Scharfes daneben)", "Rubble: im Wohnzimmer unter den Sofakissen", "Zuma: im Schlafzimmer unter der Bettdecke", "Flugsaurier: am Tannenbaum, auf Augenhöhe des Kindes (der Baum muss fest stehen)"].forEach((t) => ul.append(el("li", "", t)));
-    c.append(ul, el("p", "", "Marshall und Skye dürfen mitfahren und suchen abwechselnd. Jeder Freund sagt selbst, von wem er ist.")); app.append(c);
+    ["Marshall und Skye: auf das Schränkchen unter dem Fernseher stellen", "Chase: im Flur bei den Schuhen", "Rocky: in der Küche, unten im Schrank (nichts Heißes oder Scharfes daneben)", "Rubble: im Wohnzimmer unter den Sofakissen", "Zuma: im Schlafzimmer unter der Bettdecke", "Flugsaurier: am Tannenbaum, auf Augenhöhe des Kindes (der Baum muss fest stehen)"].forEach((t) => ul.append(el("li", "", t)));
+    c.append(ul, el("p", "", "Die Stimmen erklären jeden Schritt. Jeder gefundene Freund kommt zum Fernseher und sagt selbst, von wem er ist.")); app.append(c);
     const w = el("div", "card small"); w.append(el("div", "who", "Wer hat was geschenkt?"));
     FRIENDS.forEach((f, k) => {
       const l2 = el("label", "pick", f.n), s = el("select"); GIVERS.forEach((x) => { const o = el("option", "", x); o.selected = giver(k + 1) === x; s.append(o); });
       s.onchange = () => { const v = get("von", {}); v[k + 1] = s.value; set("von", v); }; l2.append(s); w.append(l2);
     });
     app.append(w);
-    const fc = el("form", "card small"); fc.append(el("div", "who", "Familienbilder"), el("p", "", "Code eingeben, dann erscheinen die gezeichneten Bilder. Sie bleiben auf diesem Gerät gespeichert."));
-    const ci = el("input"); ci.type = "tel"; ci.autocomplete = "off"; ci.setAttribute("aria-label", "Familiencode"); ci.placeholder = "Code";
-    const ok = el("button", "btn main", "Bilder zeigen"); ok.type = "submit";
-    const msg = el("p", "who", GIVERS.some(bild) ? "Bilder sind geladen." : ""); msg.setAttribute("role", "status");
-    fc.onsubmit = async (e) => {
-      e.preventDefault(); msg.textContent = "Einen Moment …"; ok.disabled = true;
-      const err = await unlock(ci.value); if (err) { msg.textContent = err; ok.disabled = false; } else go(0, true);
-    };
-    fc.append(ci, ok, msg); app.append(fc);
     app.append(btn("Fertig", "main", render));
   }
   render();
-  const m = /[#&]f=(\d+)/.exec(location.hash);
-  if (m) { history.replaceState(null, "", location.pathname + location.search); unlock(m[1]).then((e) => { if (!e) go(0, true); }); }
+  try { localStorage.removeItem("schatz.bilder"); } catch {}
 
   // ---------- снег на фоне (не идёт, если в системе включено «меньше движения») ----------
   const cv = document.getElementById("snow"), cx = cv.getContext("2d"), calm = matchMedia("(prefers-reduced-motion: reduce)");
