@@ -20,8 +20,8 @@
       rhyme: ["Hier wird gekocht, hier duftet’s fein.", "In welchem Raum kann Rocky sein?", "Wo Töpfe stehen, groß und klein,", "da guck mal in den Schrank hinein!"] },
     { n: "Rubble", c: "#F2BE2C", by: "Marshall", go: "Stampf wie ein großer Dino dorthin!",
       rhyme: ["Zum Kuscheln ist es hier so schön,", "hier kann man sitzen, Filme sehn.", "Und Rubble gräbt, das macht ihm Spaß:", "Unter den Kissen steckt doch was!"] },
-    { n: "Zuma", c: "#E8762C", by: "Skye", go: "Schwimm mit den Armen dorthin!",
-      rhyme: ["Das große Bett ist heut das Meer,", "die Decke wogt drauf hin und her.", "Wer taucht da unten? Sieh mal nach,", "der Zuma ist schon lange wach!"] },
+    { n: "Zuma", c: "#E8762C", by: "Skye", go: "Galoppier wie ein Pferdchen dorthin!",
+      rhyme: ["Ein Schloss steht hier mit Turm und Tor.", "Wer schaut denn da wohl keck hervor?", "Du hast es selber aufgebaut:", "Schau nach, ob Zuma runterschaut!"] },
   ];
   const LAST = ["Da steht ein Baum im Lichterglanz,", "mit Kugeln und mit Sternenkranz.", "Schau ganz genau, von Ast zu Ast:", "Dort macht der Flieger heute Rast!"];
 
@@ -39,18 +39,34 @@
   }
   const name = () => String(get("name", "")).trim();
 
+  // ---------- чёрный экран: чтобы ребёнок не увидел игру раньше времени ----------
+  // Включён и после обновления страницы. Выход: три быстрых нажатия (мышь, палец, OK на пульте, Enter).
+  let dark = false, taps = [], hintT = 0;
+  function black(on, full) {
+    dark = on; set("dark", on); const old = document.getElementById("dark"); if (old) old.remove();
+    app.inert = on; clearTimeout(hintT); taps = [];
+    if (!on) { render(); music(); return; }
+    stop(); music();
+    const d = el("button"); d.id = "dark"; d.type = "button"; d.setAttribute("aria-label", "Schwarzer Bildschirm. Zurück: dreimal schnell drücken");
+    const h = el("span", "", "Zurück: 3-mal schnell klicken oder OK drücken"); d.append(h); hintT = setTimeout(() => h.remove(), 4000);
+    d.onclick = () => { const t = Date.now(); taps = taps.filter((x) => t - x < 2500); taps.push(t); if (taps.length >= 3) black(false); };
+    d.onblur = () => setTimeout(() => { if (dark) d.focus(); });
+    document.body.append(d); d.focus();
+    if (full && document.fullscreenEnabled && !document.fullscreenElement) { const p = document.documentElement.requestFullscreen(); if (p) p.catch(() => {}); }
+  }
+
   // ---------- звук ----------
   const audio = new Audio(); let next = "";
   // тихая музыка: Web Audio, чтобы на телевизоре она не перебивала голос; под голос становится ещё тише
   let ac = null, gain = null, src = null, buf = null, musicOn = get("music", true);
   const level = () => { if (gain) gain.gain.setTargetAtTime(audio.paused || audio.ended ? 1 : .3, ac.currentTime, .25); };
   async function music() {
-    if (!musicOn) { if (src) { src.stop(); src = null; } return; }
+    if (!musicOn || dark) { if (src) { src.stop(); src = null; } return; }
     try {
       if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); gain = ac.createGain(); gain.connect(ac.destination); }
       if (ac.state === "suspended") ac.resume();
       if (!buf) { buf = fetch("audio/musik.mp3?v=1").then((x) => x.arrayBuffer()).then((x) => new Promise((ok, no) => ac.decodeAudioData(x, ok, no))); buf.catch(() => { buf = null; }); }
-      const b = await buf; if (src || !musicOn || document.hidden) return;
+      const b = await buf; if (src || !musicOn || dark || document.hidden) return;
       src = ac.createBufferSource(); src.buffer = b; src.loop = true; src.connect(gain); src.start(); level();
     } catch {}
   }
@@ -58,7 +74,7 @@
   document.addEventListener("click", () => music());
   document.addEventListener("visibilitychange", () => { if (document.hidden) { audio.pause(); if (ac) ac.suspend(); } else if (ac) { ac.resume(); music(); } });
 
-  const start = (id) => { audio.src = "audio/" + id + ".mp3?v=5"; audio.play().catch(() => {}); };
+  const start = (id) => { audio.src = "audio/" + id + ".mp3?v=6"; audio.play().catch(() => {}); };
   audio.onended = () => { const id = next; next = ""; if (id) start(id); };
   // найденный друг: сначала представляется, потом сразу говорит, от кого он подарок
   function play(id) { const i = id.startsWith("fund") && id.slice(4); next = i ? `von${i}-${giver(i).toLowerCase()}` : ""; start(id); }
@@ -83,6 +99,7 @@
     const tools = el("div", "tools"), m = el("button", "round" + (musicOn ? "" : " off"), "🎵"); m.type = "button"; m.setAttribute("aria-label", "Musik"); m.setAttribute("aria-pressed", musicOn);
     m.onclick = () => { musicOn = !musicOn; set("music", musicOn); m.classList.toggle("off", !musicOn); m.setAttribute("aria-pressed", musicOn); };
     if (document.fullscreenEnabled) { const fs = el("button", "round fs", "⛶"); fs.type = "button"; fs.setAttribute("aria-label", "Ganzer Bildschirm"); fs.onclick = () => { const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); if (p) p.catch(() => {}); }; tools.append(fs); }
+    const bl = el("button", "round fs", "🌙"); bl.type = "button"; bl.setAttribute("aria-label", "Schwarzer Bildschirm"); bl.onclick = () => black(true, true); tools.append(bl);
     tools.append(m); const nav = el("div", "tools"); nav.append(back); if (step > -1) { nav.append(home); tools.append(again); } top.append(nav, eggs, tools); app.append(top);
     const g = el("div", "garland"); g.innerHTML = DEKO.branch; app.append(g);
   }
@@ -103,7 +120,7 @@
   }
   // пульт и клавиатура: стрелки ходят по кнопкам
   addEventListener("keydown", (e) => {
-    if (!app.classList.contains("play")) return;
+    if (dark || !app.classList.contains("play")) return;
     const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return;
     const bs = [...app.querySelectorAll("button")], i = bs.indexOf(document.activeElement); e.preventDefault(); bs[(i + d + bs.length) % bs.length].focus();
   });
@@ -115,7 +132,7 @@
       const cont = saved > 0;
       app.append(btn("Von vorne starten", cont ? "" : "main", () => go(0)));
       if (cont) app.append(btn("Weiterspielen", "main", () => go(saved)));
-      app.append(btn("Für Eltern", "", parents));
+      app.append(btn("Für Eltern", "half", parents), btn("Schwarzer Bildschirm", "half", () => black(true, true)));
       return;
     }
     if (step === 0) {
@@ -159,7 +176,7 @@
     const l = el("label", "", "Name des Kindes (bleibt nur auf diesem Gerät)"), inp = el("input"); inp.value = name(); inp.maxLength = 20; inp.autocomplete = "off"; inp.oninput = () => set("name", inp.value.trim()); l.append(inp); app.append(l);
     const c = el("div", "card small"); c.append(el("div", "who", "Vorher verstecken"));
     const ul = el("ul"); ul.style.margin = 0;
-    ["Marshall und Skye: auf das Schränkchen unter dem Fernseher stellen", "Chase: im Flur bei den Schuhen", "Rocky: in der Küche, unten im Schrank (nichts Heißes oder Scharfes daneben)", "Rubble: im Wohnzimmer unter den Sofakissen", "Zuma: im Schlafzimmer unter der Bettdecke", "Flugsaurier: am Tannenbaum, auf Augenhöhe des Kindes (der Baum muss fest stehen)"].forEach((t) => ul.append(el("li", "", t)));
+    ["Marshall und Skye: auf das Schränkchen unter dem Fernseher stellen", "Chase: im Flur bei den Schuhen", "Rocky: in der Küche, unten im Schrank (nichts Heißes oder Scharfes daneben)", "Rubble: im Wohnzimmer unter den Sofakissen", "Zuma: im selbst gebauten Schloss", "Flugsaurier: am Tannenbaum, auf Augenhöhe des Kindes (der Baum muss fest stehen)"].forEach((t) => ul.append(el("li", "", t)));
     c.append(ul, el("p", "", "Die Stimmen erklären jeden Schritt. Jeder gefundene Freund kommt zum Fernseher und sagt selbst, von wem er ist.")); app.append(c);
     const w = el("div", "card small"); w.append(el("div", "who", "Wer hat was geschenkt?"));
     FRIENDS.forEach((f, k) => {
@@ -169,7 +186,7 @@
     app.append(w);
     app.append(btn("Fertig", "main", render));
   }
-  render();
+  render(); if (get("dark", false)) black(true);
   try { localStorage.removeItem("schatz.bilder"); } catch {}
 
   // ---------- снег на фоне (не идёт, если в системе включено «меньше движения») ----------
