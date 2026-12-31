@@ -4,7 +4,9 @@
  * (Oma, Opa, Apa, Ata — кто что подарил, задаётся в «Für Eltern»). В конце все вместе находят летающего динозавра на новогодней ёлке.
  *
  * Имя ребёнка и ход игры — только в localStorage этого устройства, в коде имени нет.
- * Портреты — рисунки bilder/*.webp (oma, opa, apa, ata, kind), без имён; настоящих фотографий нет и быть не должно.
+ * Портреты — рисунки bilder/*.webp (oma, opa, apa, ata, kind), без имён.
+ * Портреты, похожие на семью, — только в зашифрованном familie.json (PBKDF2 + AES-GCM). Код вводится в «Für Eltern» или приходит
+ * в ссылке после «#f=» (эта часть адреса на сервер не уходит). Ни кода, ни самих портретов, ни фотографий в репозитории быть не должно.
  * Голоса — готовые файлы audio/*.mp3 (синтез речи Supertonic 3), интернет-сервисы не нужны.
  * Музыка — audio/musik.mp3: «O Tannenbaum» и «Jingle Bells» (общественное достояние), своя запись.
  */
@@ -29,7 +31,8 @@
   const ORDER = [-1, 0, .5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
   let step = -1, saved = get("step", -1); if (!ORDER.includes(saved)) saved = -1;
   const giver = (i) => { const g = get("von", {})[i]; return GIVERS.includes(g) ? g : GIVERS[i - 1]; };
-  const bild = (who) => `bilder/${who.toLowerCase()}.webp?v=1`;
+  let eigene = get("bilder", {}) || {};
+  const bild = (who) => typeof eigene[who] === "string" && eigene[who].startsWith("data:image/") ? eigene[who] : `bilder/${who.toLowerCase()}.webp?v=1`;
   function face(who, cap) {
     const f = document.createElement("figure"), i = new Image(); i.src = bild(who); i.alt = cap === "" ? name() || "Kind" : who; f.append(i);
     if (cap) { const c = document.createElement("figcaption"); c.textContent = cap; f.append(c); } return f;
@@ -180,11 +183,32 @@
     app.append(btn("Weiter", "main", () => go(step + 1)));
   }
 
+  // портреты семьи: расшифровать кодом и сохранить на этом устройстве; возвращает текст ошибки или ""
+  async function unlock(code) {
+    code = String(code).replace(/\D/g, ""); if (!code) return "Bitte den Code eingeben.";
+    let p; try { const x = await fetch("familie.json?v=1"); if (!x.ok) throw 0; p = await x.json(); } catch { return "Keine Verbindung. Bitte nochmal versuchen."; }
+    if (!window.crypto || !crypto.subtle) return "Dieser Browser kann die Bilder nicht öffnen.";
+    try {
+      const b64 = (x) => Uint8Array.from(atob(x), (c) => c.charCodeAt(0));
+      const raw = await crypto.subtle.importKey("raw", new TextEncoder().encode(code), "PBKDF2", false, ["deriveKey"]);
+      const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(p.salt), iterations: p.it, hash: "SHA-256" }, raw, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+      const d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(p.iv) }, key, b64(p.data))));
+      eigene = d.bilder; set("bilder", eigene); if (!name() && d.name) set("name", String(d.name).slice(0, 20));
+      return "";
+    } catch { return "Der Code stimmt nicht."; }
+  }
+
   function parents() {
     stop(); app.className = "app"; app.replaceChildren();
     const top = el("div", "top"), back = el("button", "round", "‹"); back.type = "button"; back.setAttribute("aria-label", "Zurück"); back.onclick = render; top.append(back); app.append(top);
     app.append(el("h1", "", "Für Eltern"));
     const l = el("label", "", "Name des Kindes (bleibt nur auf diesem Gerät)"), inp = el("input"); inp.value = name(); inp.maxLength = 20; inp.autocomplete = "off"; inp.oninput = () => set("name", inp.value.trim()); l.append(inp); app.append(l);
+    const fc = el("form", "card small"); fc.append(el("div", "who", "Familienbilder"), el("p", "", "Code eingeben, dann erscheinen die Bilder der Familie. Sie bleiben auf diesem Gerät gespeichert."));
+    const ci = el("input"); ci.type = "tel"; ci.autocomplete = "off"; ci.placeholder = "Code"; ci.setAttribute("aria-label", "Familiencode");
+    const ok = el("button", "btn main", "Bilder zeigen"); ok.type = "submit";
+    const msg = el("p", "who", Object.keys(eigene).length ? "Die Familienbilder sind da." : ""); msg.setAttribute("role", "status");
+    fc.onsubmit = async (e) => { e.preventDefault(); ci.blur(); msg.textContent = "Einen Moment …"; ok.disabled = true; const err = await unlock(ci.value); if (err) { msg.textContent = err; ok.disabled = false; } else go(0, true); };
+    fc.append(ci, ok, msg); app.append(fc);
     const c = el("div", "card small"); c.append(el("div", "who", "Vorher verstecken"));
     const ul = el("ul"); ul.style.margin = 0;
     ["Marshall und Skye: auf das Schränkchen unter dem Fernseher stellen", "Chase: im Flur bei den Schuhen", "Rocky: in der Küche, unten im Schrank (nichts Heißes oder Scharfes daneben)", "Rubble: im Wohnzimmer unter den Sofakissen", "Zuma: im selbst gebauten Schloss", "Flugsaurier: am Tannenbaum, auf Augenhöhe des Kindes (der Baum muss fest stehen)"].forEach((t) => ul.append(el("li", "", t)));
@@ -198,7 +222,8 @@
     app.append(btn("Fertig", "main", render));
   }
   render(); if (get("dark", false)) black(true);
-  try { localStorage.removeItem("schatz.bilder"); } catch {}
+  const hash = /[#&]f=(\d+)/.exec(location.hash);
+  if (hash) { history.replaceState(null, "", location.pathname + location.search); unlock(hash[1]).then((e) => { if (e) note(e); else if (!dark && app.classList.contains("play")) render(); }); }
 
   // ---------- снег на фоне (не идёт, если в системе включено «меньше движения») ----------
   const cv = document.getElementById("snow"), cx = cv.getContext("2d"), calm = matchMedia("(prefers-reduced-motion: reduce)");
