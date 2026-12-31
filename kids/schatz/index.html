@@ -5,21 +5,23 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Dino-Schatzsuche</title>
-<meta name="theme-color" content="#1F5B3A">
+<meta name="theme-color" content="#14274E">
 <link rel="icon" href="../../icon.svg" type="image/svg+xml">
 <style>
-:root{--ink:#17301F;--g:#1F5B3A;--bg:#E4F2DF;--card:#fff;font-family:"Nunito",ui-rounded,system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:light}
+:root{--ink:#17301F;--g:#B03024;--bg:#14274E;--card:#fff;font-family:"Nunito",ui-rounded,system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:light}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--ink)}
 button,a{font:inherit;color:inherit;border:0;cursor:pointer;text-decoration:none}
-button:focus-visible,a:focus-visible,input:focus-visible{outline:4px solid #4A5196;outline-offset:3px}
-.app{max-width:680px;margin:0 auto;padding:12px 16px 32px;min-height:100vh;display:flex;flex-direction:column;gap:16px}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:4px solid #FFE08A;outline-offset:3px}
+#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+.garland{margin:-6px 0 -8px}.garland svg{width:100%;height:auto}
+.app{position:relative;max-width:680px;margin:0 auto;padding:12px 16px 32px;min-height:100vh;display:flex;flex-direction:column;gap:16px}
 .top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .round{width:52px;height:52px;border-radius:50%;background:var(--card);font-size:24px;display:grid;place-items:center}
 .eggs{display:flex;gap:6px}
-.eggs svg{width:34px;height:42px}
-h1{margin:0;font-size:clamp(32px,9vw,48px);line-height:1.05;font-weight:900;color:var(--g);text-wrap:balance}
-.pic{display:grid;place-items:center}.pic svg{width:min(62vw,250px);height:auto}
+.eggs svg{width:34px;height:43px}
+h1{margin:0;font-size:clamp(32px,9vw,48px);line-height:1.05;font-weight:900;color:#FFE08A;text-wrap:balance}
+.pic{display:grid;place-items:center}.pic svg{width:min(52vw,210px);height:auto}
 .card{background:var(--card);border-radius:28px;padding:20px 22px;display:grid;gap:8px;font-size:20px;line-height:1.35;font-weight:700}
 .card p{margin:0}
 .who{font-size:18px;font-weight:900;color:#4A5196}
@@ -29,8 +31,9 @@ h1{margin:0;font-size:clamp(32px,9vw,48px);line-height:1.05;font-weight:900;colo
 .four .btn[aria-pressed=true]{background:#F6C945}
 .small{font-size:16px;font-weight:600;line-height:1.45}
 .small li{margin:6px 0}
-label{display:grid;gap:6px;font-size:17px;font-weight:800}
-input{font:inherit;font-size:20px;padding:12px 14px;border-radius:14px;border:2px solid #7C9A83;width:100%;background:#fff;color:inherit}
+label{color:#fff;display:grid;gap:6px;font-size:17px;font-weight:800}
+input{font:inherit;font-size:20px;padding:12px 14px;border-radius:14px;border:2px solid #7C9A83;width:100%;background:#fff;color:var(--ink)}
+.pic svg[viewBox="0 0 480 360"]{width:min(92vw,420px)}
 .end{margin-top:auto}
 .pop{animation:pop .5s}
 @keyframes pop{from{transform:scale(.8)}60%{transform:scale(1.06)}}
@@ -38,7 +41,9 @@ input{font:inherit;font-size:20px;padding:12px 14px;border-radius:14px;border:2p
 </style>
 </head>
 <body>
+<canvas id="snow" aria-hidden="true"></canvas>
 <div class="app" id="app"></div>
-<script src="schatz.js?v=1"></script>
+<script src="deko.js?v=1"></script>
+<script src="schatz.js?v=2"></script>
 </body>
 </html>
