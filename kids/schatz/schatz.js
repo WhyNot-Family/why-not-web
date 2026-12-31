@@ -39,11 +39,22 @@
   }
   const name = () => String(get("name", "")).trim();
 
+  // ---------- весь экран: у браузеров телевизоров разные названия, а некоторые совсем не разрешают ----------
+  const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement || document.webkitIsFullScreen);
+  function full(quiet) {
+    const e = document.documentElement, f = e.requestFullscreen || e.webkitRequestFullscreen || e.webkitRequestFullScreen || e.mozRequestFullScreen || e.msRequestFullscreen;
+    try { const p = f && f.call(e); if (p && p.catch) p.catch(() => {}); } catch {}
+    if (!quiet) setTimeout(() => { if (!isFull()) note("Dieser Browser erlaubt kein Vollbild. Bitte im Menü des Browsers (☰) nach „Vollbild“ suchen."); }, 1200);
+  }
+  function unfull() { const f = document.exitFullscreen || document.webkitExitFullscreen || document.webkitCancelFullScreen || document.mozCancelFullScreen; try { const p = f && f.call(document); if (p && p.catch) p.catch(() => {}); } catch {} }
+  function note(t) { const o = document.getElementById("note"); if (o) o.remove(); const n = el("div", "", t); n.id = "note"; n.setAttribute("role", "status"); document.body.append(n); setTimeout(() => n.remove(), 7000); }
+
   // ---------- чёрный экран: чтобы ребёнок не увидел игру раньше времени ----------
   // Включён и после обновления страницы. Выход: три быстрых нажатия (мышь, палец, OK на пульте, Enter).
   let dark = false, taps = [], hintT = 0;
-  function black(on, full) {
-    dark = on; set("dark", on); const old = document.getElementById("dark"); if (old) old.remove();
+  const TITLE = document.title;
+  function black(on, wide) {
+    dark = on; document.title = on ? "…" : TITLE; // название вкладки не выдаёт игру set("dark", on); const old = document.getElementById("dark"); if (old) old.remove();
     app.inert = on; clearTimeout(hintT); taps = [];
     if (!on) { render(); music(); return; }
     stop(); music();
@@ -52,7 +63,7 @@
     d.onclick = () => { const t = Date.now(); taps = taps.filter((x) => t - x < 2500); taps.push(t); if (taps.length >= 3) black(false); };
     d.onblur = () => setTimeout(() => { if (dark) d.focus(); });
     document.body.append(d); d.focus();
-    if (full && document.fullscreenEnabled && !document.fullscreenElement) { const p = document.documentElement.requestFullscreen(); if (p) p.catch(() => {}); }
+    if (wide && !isFull()) full(true);
   }
 
   // ---------- звук ----------
@@ -98,7 +109,7 @@
     const home = el("button", "round", "🏠"); home.type = "button"; home.setAttribute("aria-label", "Hauptmenü"); home.onclick = () => { saved = step; stop(); step = -1; render(); };
     const tools = el("div", "tools"), m = el("button", "round" + (musicOn ? "" : " off"), "🎵"); m.type = "button"; m.setAttribute("aria-label", "Musik"); m.setAttribute("aria-pressed", musicOn);
     m.onclick = () => { musicOn = !musicOn; set("music", musicOn); m.classList.toggle("off", !musicOn); m.setAttribute("aria-pressed", musicOn); };
-    if (document.fullscreenEnabled) { const fs = el("button", "round fs", "⛶"); fs.type = "button"; fs.setAttribute("aria-label", "Ganzer Bildschirm"); fs.onclick = () => { const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); if (p) p.catch(() => {}); }; tools.append(fs); }
+    const fs = el("button", "round fs", "⛶"); fs.type = "button"; fs.setAttribute("aria-label", "Ganzer Bildschirm"); fs.onclick = () => isFull() ? unfull() : full(); tools.append(fs);
     const bl = el("button", "round fs", "🌙"); bl.type = "button"; bl.setAttribute("aria-label", "Schwarzer Bildschirm"); bl.onclick = () => black(true, true); tools.append(bl);
     tools.append(m); const nav = el("div", "tools"); nav.append(back); if (step > -1) { nav.append(home); tools.append(again); } top.append(nav, eggs, tools); app.append(top);
     const g = el("div", "garland"); g.innerHTML = DEKO.branch; app.append(g);
