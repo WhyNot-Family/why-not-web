@@ -17,9 +17,9 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:4px solid #FFE0
 .garland{margin:-6px 0 -8px}.garland svg{width:100%;height:auto}
 .app{position:relative;max-width:680px;margin:0 auto;padding:12px 16px 32px;min-height:100vh;display:flex;flex-direction:column;gap:16px}
 .top{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.round{flex:none;width:52px;height:52px;border-radius:50%;background:var(--card);font-size:24px;display:grid;place-items:center}
-.eggs{display:flex;gap:4px}
-.eggs svg{width:28px;height:36px}
+.round{flex:none;width:48px;height:48px;border-radius:50%;background:var(--card);font-size:24px;display:grid;place-items:center}
+.eggs{display:flex;gap:2px}
+.eggs svg{width:21px;height:27px}
 h1{margin:0;font-size:clamp(32px,9vw,48px);line-height:1.05;font-weight:900;color:#FFE08A;text-wrap:balance}
 .pic{display:grid;place-items:center}.pic svg{width:min(52vw,210px);height:auto}
 .card{background:var(--card);border-radius:28px;padding:20px 22px;display:grid;gap:8px;font-size:20px;line-height:1.35;font-weight:700}
@@ -40,7 +40,7 @@ figure{margin:0;text-align:center;font-weight:800}figure img{display:block;width
 select{font:inherit;font-size:19px;padding:10px 12px;border-radius:14px;border:2px solid #7C9A83;background:#fff;color:var(--ink);min-height:48px}
 .pop{animation:pop .5s}
 @keyframes pop{from{transform:scale(.8)}60%{transform:scale(1.06)}}
-.tools{display:flex;gap:8px}.off{opacity:.45}.fs{display:none}
+.tools{display:flex;gap:6px}.off{opacity:.45}.fs{display:none}
 .left,.right{display:contents}
 h1{order:1}.pic{order:2}.card{order:3}.family{order:4}.acts{order:5;margin-top:auto;display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .acts .btn{grid-column:1/-1}.acts .half{grid-column:auto}
@@ -69,7 +69,7 @@ h1{order:1}.pic{order:2}.card{order:3}.family{order:4}.acts{order:5;margin-top:a
 <body>
 <canvas id="snow" aria-hidden="true"></canvas>
 <div class="app" id="app"></div>
-<script src="deko.js?v=1"></script>
-<script src="schatz.js?v=4"></script>
+<script src="deko.js?v=2"></script>
+<script src="schatz.js?v=6"></script>
 </body>
 </html>
